@@ -39,6 +39,8 @@ Pages takes a minute or two after the workflow is green.
 
 Wide columns apply from 961px upward. Narrower screens stack the sidebar and scroll wide tables. The desktop layout is unchanged.
 
+Those rules live in `documentation/assets/css/style.scss`. Jekyll compiles that file to the `style.css` the browser loads. Do not commit a `style.css` next to it. A checked-in file replaces the compiled one, and the phone rules never reach the site.
+
 ---
 
 **Author:** Mahima Ghosh
