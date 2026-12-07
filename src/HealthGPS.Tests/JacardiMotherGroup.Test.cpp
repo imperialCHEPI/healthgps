@@ -91,11 +91,15 @@ TEST(JacardiEducation, ByMotherTablesApplyUntil25ThenOldFile) {
     Random rng;
     rng.seed(4);
     // MAHIMA: Age 19 with mother group 1 uses the by-mother draw (id 1), not the old id 3.
-    EXPECT_DOUBLE_EQ(1.0, tables.update(19, core::Gender::female, 2026, EducationLifecycleTables::missing, rng, 1));
+    EXPECT_DOUBLE_EQ(1.0, tables.update(19, core::Gender::female, 2026,
+                                        EducationLifecycleTables::missing, rng, 1));
     // MAHIMA: No mother group, or a group with no row, keeps the old draw.
-    EXPECT_DOUBLE_EQ(3.0, tables.update(19, core::Gender::female, 2026, EducationLifecycleTables::missing, rng, 0));
-    EXPECT_DOUBLE_EQ(3.0, tables.update(19, core::Gender::female, 2026, EducationLifecycleTables::missing, rng, 2));
-    // MAHIMA: Age 22 uses the by-mother upgrade. Age 26 uses the old upgrade even if a by-mother row exists.
+    EXPECT_DOUBLE_EQ(3.0, tables.update(19, core::Gender::female, 2026,
+                                        EducationLifecycleTables::missing, rng, 0));
+    EXPECT_DOUBLE_EQ(3.0, tables.update(19, core::Gender::female, 2026,
+                                        EducationLifecycleTables::missing, rng, 2));
+    // MAHIMA: Age 22 uses the by-mother upgrade. Age 26 uses the old upgrade even if a by-mother
+    // row exists.
     EXPECT_DOUBLE_EQ(6.0, tables.update(22, core::Gender::female, 2026, 3.0, rng, 1));
     EXPECT_DOUBLE_EQ(5.0, tables.update(26, core::Gender::female, 2026, 3.0, rng, 1));
     EXPECT_DOUBLE_EQ(4.0, tables.update(22, core::Gender::female, 2026, 3.0, rng, 0));

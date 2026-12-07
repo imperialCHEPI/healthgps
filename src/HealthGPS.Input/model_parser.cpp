@@ -11,9 +11,9 @@
 #include "HealthGPS/jacardi_education_lifecycle.h"
 #include "HealthGPS/jacardi_employment_static.h"
 #include "HealthGPS/jacardi_employment_yearly.h"
-#include "HealthGPS/jacardi_mother_group.h"
 #include "HealthGPS/jacardi_model.h"
 #include "HealthGPS/jacardi_model_update.h"
+#include "HealthGPS/jacardi_mother_group.h"
 #include "HealthGPS/predictor_resolver.h"
 
 #include <Eigen/Cholesky>
@@ -2246,8 +2246,7 @@ load_yearly_knots(const nlohmann::json &file_node, const std::filesystem::path &
 }
 
 std::array<hgps::EmploymentYearlyTables::EducationFactors, 8>
-load_yearly_education_map(const nlohmann::json &file_node,
-                          const std::filesystem::path &root_path) {
+load_yearly_education_map(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
     const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
     std::array<hgps::EmploymentYearlyTables::EducationFactors, 8> education{};
     for (std::size_t i = 0; i < table.num_rows(); ++i) {
@@ -2408,8 +2407,7 @@ load_mother_start_table(const nlohmann::json &file_node, const std::filesystem::
 }
 
 std::unordered_map<std::uint64_t, hgps::MotherGroupTables::Stratum>
-load_mother_newborn_table(const nlohmann::json &file_node,
-                          const std::filesystem::path &root_path) {
+load_mother_newborn_table(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
     const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
     std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
     for (std::size_t i = 0; i < table.num_rows(); ++i) {
@@ -2429,8 +2427,7 @@ load_mother_newborn_table(const nlohmann::json &file_node,
 }
 
 std::unordered_map<std::uint64_t, EducationStratum>
-load_draw_at_19_by_mother(const nlohmann::json &file_node,
-                          const std::filesystem::path &root_path) {
+load_draw_at_19_by_mother(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
     const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
     std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
     for (std::size_t i = 0; i < table.num_rows(); ++i) {

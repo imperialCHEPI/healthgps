@@ -12,12 +12,12 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
-#include <vector>
 #include <nlohmann/json.hpp>
 #include <random>
+#include <sstream>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 using namespace hgps;
 using json = nlohmann::json;
@@ -28,7 +28,9 @@ namespace {
 #define JACARDI_EMPLOYMENT_FIXTURE_DIR ""
 #endif
 
-std::filesystem::path fixture_dir() { return std::filesystem::path{JACARDI_EMPLOYMENT_FIXTURE_DIR}; }
+std::filesystem::path fixture_dir() {
+    return std::filesystem::path{JACARDI_EMPLOYMENT_FIXTURE_DIR};
+}
 
 // MAHIMA: Partner probabilities for the yearly SCORE test. Lives in Jacardi_Slovenia so the
 // published examples repo is enough. The simulation JSON never names this file.
@@ -59,7 +61,8 @@ EmploymentYearlyTables::KnotSet knots_from(std::initializer_list<double> values)
 std::shared_ptr<EmploymentStaticTables> recode_tables() {
     auto tables = std::make_shared<EmploymentStaticTables>();
     std::unordered_map<int, std::vector<EmploymentStaticTables::FactorTerm>> coefs;
-    coefs[1].push_back(EmploymentStaticTables::FactorTerm{.factor = "Intercept", .coefficient = 0.0});
+    coefs[1].push_back(
+        EmploymentStaticTables::FactorTerm{.factor = "Intercept", .coefficient = 0.0});
     for (int cat = 2; cat <= 6; ++cat) {
         coefs[cat].push_back(
             EmploymentStaticTables::FactorTerm{.factor = "Intercept", .coefficient = -20.0});
@@ -79,10 +82,12 @@ std::shared_ptr<EmploymentStaticTables> recode_tables() {
 std::shared_ptr<EmploymentYearlyTables> pension_only_tables() {
     auto tables = std::make_shared<EmploymentYearlyTables>();
     std::array<EmploymentYearlyTables::EducationFactors, 8> education{};
-    education[3] = EmploymentYearlyTables::EducationFactors{.score = 2.0, .isced02 = 0.0, .tertiary = 0.0};
+    education[3] =
+        EmploymentYearlyTables::EducationFactors{.score = 2.0, .isced02 = 0.0, .tertiary = 0.0};
     tables->set_education_map(education);
     std::unordered_map<int, EmploymentYearlyTables::PensionYear> pension;
-    pension.emplace(2026, EmploymentYearlyTables::PensionYear{.shift = 0.0, .threshold_age = 65, .retired_share = 1.0});
+    pension.emplace(2026, EmploymentYearlyTables::PensionYear{
+                              .shift = 0.0, .threshold_age = 65, .retired_share = 1.0});
     tables->set_pension(std::move(pension));
     std::unordered_map<int, std::vector<std::pair<std::string, double>>> coefs;
     // MAHIMA: From Employed, category 6 would win if a transition ran. First draw must not use it.
@@ -112,12 +117,14 @@ json file_slot(const std::string &name, const json &columns) {
 
 TEST(JacardiEmploymentYearly, SplinesAt60MatchPartner) {
     // MAHIMA: Partner check at ã = 60 for Employed, Retired, and Student knots.
-    const auto employed = EmploymentYearlyTables::age_splines(60.0, knots_from({19, 37, 46, 53, 80}));
+    const auto employed =
+        EmploymentYearlyTables::age_splines(60.0, knots_from({19, 37, 46, 53, 80}));
     EXPECT_NEAR(18.3139, employed[0], 5e-4);
     EXPECT_NEAR(3.1230, employed[1], 5e-4);
     EXPECT_NEAR(0.6214, employed[2], 5e-4);
 
-    const auto retired = EmploymentYearlyTables::age_splines(60.0, knots_from({24, 66, 71, 77, 80}));
+    const auto retired =
+        EmploymentYearlyTables::age_splines(60.0, knots_from({24, 66, 71, 77, 80}));
     EXPECT_NEAR(14.8776, retired[0], 5e-4);
     EXPECT_NEAR(0.0, retired[1], 1e-9);
     EXPECT_NEAR(0.0, retired[2], 1e-9);
@@ -136,7 +143,8 @@ TEST(JacardiEmploymentYearly, EquationAgeAppliesShiftFrom55AndCaps) {
 
 TEST(JacardiEmploymentYearly, DurationRules) {
     EXPECT_FALSE(std::isfinite(EmploymentYearlyTables::next_duration(1, 2, 1.0)));
-    EXPECT_DOUBLE_EQ(0.0, EmploymentYearlyTables::next_duration(2, 1, EmploymentYearlyTables::missing));
+    EXPECT_DOUBLE_EQ(0.0,
+                     EmploymentYearlyTables::next_duration(2, 1, EmploymentYearlyTables::missing));
     EXPECT_DOUBLE_EQ(2.0, EmploymentYearlyTables::next_duration(2, 2, 1.0));
     EXPECT_DOUBLE_EQ(2.0, EmploymentYearlyTables::next_duration(2, 2, 2.0));
 }
@@ -193,7 +201,8 @@ TEST(JacardiEmploymentYearly, Under19ClearsStatus) {
 }
 
 TEST(JacardiEmploymentYearly, ParserRejectsYearlyMethodWithoutSlots) {
-    // MAHIMA: Static coefs must load so the failure is the missing yearly slots, not a missing file.
+    // MAHIMA: Static coefs must load so the failure is the missing yearly slots, not a missing
+    // file.
     const auto dir = std::filesystem::path{::testing::TempDir()} / "jacardi-yearly-slots" /
                      std::to_string(std::random_device{}());
     std::filesystem::create_directories(dir);
@@ -210,9 +219,9 @@ TEST(JacardiEmploymentYearly, ParserRejectsYearlyMethodWithoutSlots) {
                   file_slot("employment_static_coefs.csv", json{{"Category", "integer"},
                                                                 {"Factor", "string"},
                                                                 {"Coefficient", "double"}})},
-                 {"recode", file_slot("employment_4cat_recode.csv",
-                                      json{{"employment_id", "integer"},
-                                           {"employment4_id", "integer"}})}}}};
+                 {"recode",
+                  file_slot("employment_4cat_recode.csv",
+                            json{{"employment_id", "integer"}, {"employment4_id", "integer"}})}}}};
     hgps::input::Configuration config;
     config.root_path = dir;
     EXPECT_THROW(hgps::input::load_jacardi_update_risk_model_definition(model, config),
@@ -303,7 +312,7 @@ std::shared_ptr<EmploymentYearlyTables> load_slovenia_yearly() {
         info.format = "csv";
         info.delimiter = ",";
         info.columns = {{"Category", "integer"}, {"gender", "integer"}, {"age_used", "string"},
-                        {"age_from", "integer"}, {"age_to", "integer"},  {"education_id", "integer"},
+                        {"age_from", "integer"}, {"age_to", "integer"}, {"education_id", "integer"},
                         {"condition", "string"}, {"value", "double"}};
         const auto table = hgps::input::load_datatable_from_csv(info);
         std::vector<EmploymentYearlyTables::Anchor> anchors;
@@ -399,10 +408,11 @@ TEST(JacardiEmploymentYearly, ScoreMatchesCheckCsvSampleRows) {
             const int duration = fields[5].empty() ? 0 : std::stoi(fields[5]);
             std::array<double, 6> probs{};
             for (int c = 0; c < 6; ++c) {
-                probs[static_cast<std::size_t>(c)] = std::stod(fields[static_cast<std::size_t>(c + 6)]);
+                probs[static_cast<std::size_t>(c)] =
+                    std::stod(fields[static_cast<std::size_t>(c + 6)]);
             }
             const auto scored = tables->score(year, from_id, static_cast<unsigned>(age), gender,
-                                               education_id, duration);
+                                              education_id, duration);
             for (int c = 0; c < 6; ++c) {
                 EXPECT_NEAR(probs[c], scored.probability[static_cast<std::size_t>(c)], 1e-5)
                     << "row=" << row << " year=" << year << " from=" << from_id << " age=" << age

@@ -101,14 +101,13 @@ else()
                 "employment_static_check.csv). JacardiEmployment CSV tests will GTEST_SKIP. "
                 "Clone healthgps-examples as a sibling or pass -DJACARDI_SLOVENIA_DIR=...")
 endif()
-# MAHIMA: Yearly SCORE checks read employment_yearly_check.csv from the Slovenia pack only.
-# That file is not a model input. The for_Mahima delivery folder is not on GitHub or HPC.
+# MAHIMA: Yearly SCORE checks read employment_yearly_check.csv from the Slovenia pack only. That
+# file is not a model input. The for_Mahima delivery folder is not on GitHub or HPC.
 if(EXISTS "${JACARDI_SLOVENIA_DIR}/employment_yearly_check.csv")
     message(STATUS "JACARDI yearly check CSV: ${JACARDI_SLOVENIA_DIR}/employment_yearly_check.csv")
 else()
-    message(
-        WARNING "employment_yearly_check.csv not in ${JACARDI_SLOVENIA_DIR}. "
-                "JacardiEmploymentYearly check-file tests will GTEST_SKIP.")
+    message(WARNING "employment_yearly_check.csv not in ${JACARDI_SLOVENIA_DIR}. "
+                    "JacardiEmploymentYearly check-file tests will GTEST_SKIP.")
 endif()
 target_compile_definitions(
     HealthGPS.Tests

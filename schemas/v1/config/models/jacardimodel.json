@@ -82,7 +82,7 @@
                 },
                 "recode": {
                     "$ref": "#/$defs/jacardiCsvSlot",
-                    "description": "employment_4cat_recode.csv — required for multinomial_static / yearly"
+                    "description": "employment_4cat_recode.csv \u2014 required for multinomial_static / yearly"
                 },
                 "knots": {
                     "$ref": "#/$defs/jacardiCsvSlot",

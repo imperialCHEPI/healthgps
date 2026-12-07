@@ -161,8 +161,8 @@ EducationLifecycleTables::find_upgrade(int year, int age, int gender, int from_i
     // the original file, which is what happens if a grouped person reaches an age the
     // partner file does not cover. Callers still refuse a downward move after the draw.
     if (mother_group >= 1 && age <= 25 && !upgrades_by_mother_.empty()) {
-        const auto it = upgrades_by_mother_.find(
-            key_upgrade_mother(year, age, gender, mother_group, from_id));
+        const auto it =
+            upgrades_by_mother_.find(key_upgrade_mother(year, age, gender, mother_group, from_id));
         if (it != upgrades_by_mother_.end()) {
             return &it->second;
         }

@@ -104,7 +104,8 @@ class EmploymentYearlyTables {
     /// MAHIMA: AgeSpline_j for j = 1..K−2. Unused slots stay 0.
     static std::array<double, 3> age_splines(double age_equation, const KnotSet &knots);
 
-    /// MAHIMA: D after a yearly draw. Not unemployed → NaN; newly unemployed → 0; still → min(D+1, 2).
+    /// MAHIMA: D after a yearly draw. Not unemployed → NaN; newly unemployed → 0; still → min(D+1,
+    /// 2).
     static double next_duration(int new_id, int previous_id, double previous_duration);
 
     /// SCORE (equation + anchors + softmax). duration is last year's D (0 when missing).

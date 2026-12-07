@@ -39,9 +39,8 @@ void JacardiModel::apply_start_duration(Person &person, Random &rng) const {
         static_cast<int>(get_person_employment(person).detailed_id) ==
             EmploymentYearlyTables::unemployed_id) {
         set_person_unemployment_duration(
-            person, yearly_->draw_start_duration(person.age,
-                                                 EmploymentStaticTables::gender_code(person.gender),
-                                                 rng));
+            person, yearly_->draw_start_duration(
+                        person.age, EmploymentStaticTables::gender_code(person.gender), rng));
         return;
     }
     set_person_unemployment_duration(person, EmploymentYearlyTables::missing);
@@ -109,10 +108,10 @@ void JacardiModel::update_risk_factors(RuntimeContext &context) {
     }
 }
 
-JacardiModelDefinition::JacardiModelDefinition(
-    std::shared_ptr<EducationLifecycleTables> education,
-    std::shared_ptr<EmploymentStaticTables> employment,
-    std::shared_ptr<MotherGroupTables> mother, std::shared_ptr<EmploymentYearlyTables> yearly)
+JacardiModelDefinition::JacardiModelDefinition(std::shared_ptr<EducationLifecycleTables> education,
+                                               std::shared_ptr<EmploymentStaticTables> employment,
+                                               std::shared_ptr<MotherGroupTables> mother,
+                                               std::shared_ptr<EmploymentYearlyTables> yearly)
     : education_{std::move(education)}, employment_{std::move(employment)},
       mother_{std::move(mother)}, yearly_{std::move(yearly)} {}
 

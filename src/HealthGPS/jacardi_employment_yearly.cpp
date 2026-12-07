@@ -24,8 +24,8 @@ double pos_cube(double z) {
     return p * p * p;
 }
 
-bool anchor_matches(const EmploymentYearlyTables::Anchor &anchor, int gender_code,
-                    unsigned int age, double age_equation, int education_id, int threshold_age) {
+bool anchor_matches(const EmploymentYearlyTables::Anchor &anchor, int gender_code, unsigned int age,
+                    double age_equation, int education_id, int threshold_age) {
     // MAHIMA: An anchor is a constant added to one category's score after the regression,
     // so the simulated shares stay close to the Labour Force Survey even though the
     // equations were fit on EU-SILC. A row matches only when every condition below holds.
@@ -39,8 +39,7 @@ bool anchor_matches(const EmploymentYearlyTables::Anchor &anchor, int gender_cod
     // (k, delta_R, delta_Un, u01) uses the person's actual age. The band is closed on the
     // left and open on age_to+1, so a fractional ã such as 59.5 still sits in the 55–59 row.
     const double x = anchor.equation_age ? age_equation : static_cast<double>(age);
-    if (x < static_cast<double>(anchor.age_from) ||
-        x >= static_cast<double>(anchor.age_to) + 1.0) {
+    if (x < static_cast<double>(anchor.age_from) || x >= static_cast<double>(anchor.age_to) + 1.0) {
         return false;
     }
     // MAHIMA: An empty education_id in the CSV is stored as -1 and matches every education.
@@ -96,8 +95,8 @@ int draw_active(const std::array<double, EmploymentYearlyTables::category_count>
     const double u = rng.next_double();
     double running = 0.0;
     int last_positive = EmploymentYearlyTables::category_max;
-    for (int cat = EmploymentYearlyTables::category_min; cat <= EmploymentYearlyTables::category_max;
-         ++cat) {
+    for (int cat = EmploymentYearlyTables::category_min;
+         cat <= EmploymentYearlyTables::category_max; ++cat) {
         const double p = probs[static_cast<std::size_t>(cat - 1)];
         if (p > 0.0) {
             last_positive = cat;
@@ -157,16 +156,11 @@ int EmploymentYearlyTables::coef_key(int from_id, int category) noexcept {
 EmploymentYearlyTables::FactorId EmploymentYearlyTables::parse_factor(const std::string &name) {
     // MAHIMA: Intern once at load so the yearly SCORE loop does not compare strings.
     static const std::unordered_map<std::string, FactorId> ids{
-        {"Intercept", FactorId::intercept},
-        {"Age", FactorId::age},
-        {"AgeSpline1", FactorId::spline1},
-        {"AgeSpline2", FactorId::spline2},
-        {"AgeSpline3", FactorId::spline3},
-        {"Gender", FactorId::gender},
-        {"EducationScore", FactorId::edu_score},
-        {"EducationISCED02", FactorId::isced02},
-        {"EducationTertiary", FactorId::tertiary},
-        {"Duration1plus", FactorId::duration1},
+        {"Intercept", FactorId::intercept},        {"Age", FactorId::age},
+        {"AgeSpline1", FactorId::spline1},         {"AgeSpline2", FactorId::spline2},
+        {"AgeSpline3", FactorId::spline3},         {"Gender", FactorId::gender},
+        {"EducationScore", FactorId::edu_score},   {"EducationISCED02", FactorId::isced02},
+        {"EducationTertiary", FactorId::tertiary}, {"Duration1plus", FactorId::duration1},
         {"Duration2plus", FactorId::duration2},
     };
     const auto it = ids.find(name);
@@ -184,9 +178,9 @@ double EmploymentYearlyTables::equation_age(unsigned int age, double shift) {
     // shift is 0 through 2027, +0.25 a year in 2028–2034, and 2 from 2035 (ã can be
     // fractional, e.g. 61.75). Ages under 55 are not shifted. After the shift, cap at 80
     // so the splines stay inside the knot range the partner estimated.
-    const double shifted =
-        static_cast<int>(age) >= age_shift_from ? static_cast<double>(age) - shift
-                                                : static_cast<double>(age);
+    const double shifted = static_cast<int>(age) >= age_shift_from
+                               ? static_cast<double>(age) - shift
+                               : static_cast<double>(age);
     return (std::min)(shifted, static_cast<double>(age_cap));
 }
 
@@ -226,10 +220,9 @@ std::array<double, 3> EmploymentYearlyTables::age_splines(double age_equation,
     const int n_spline = knots.n_knots - 2;
     for (int j = 0; j < n_spline; ++j) {
         const double tj = knots.knots[static_cast<std::size_t>(j)];
-        const double numerator =
-            pos_cube(age_equation - tj) -
-            (pos_cube(age_equation - t_penultimate) * (t_last - tj) / span) +
-            (pos_cube(age_equation - t_last) * (t_penultimate - tj) / span);
+        const double numerator = pos_cube(age_equation - tj) -
+                                 (pos_cube(age_equation - t_penultimate) * (t_last - tj) / span) +
+                                 (pos_cube(age_equation - t_last) * (t_penultimate - tj) / span);
         out[static_cast<std::size_t>(j)] = numerator / scale;
     }
     return out;
@@ -330,9 +323,9 @@ void EmploymentYearlyTables::add_anchors(std::array<double, category_count> &log
     }
 }
 
-EmploymentYearlyTables::Score
-EmploymentYearlyTables::score(int year, int from_id, unsigned int age, int gender_code,
-                              int education_id, int duration) const {
+EmploymentYearlyTables::Score EmploymentYearlyTables::score(int year, int from_id, unsigned int age,
+                                                            int gender_code, int education_id,
+                                                            int duration) const {
     if (!has_transitions_) {
         throw core::HgpsException{"JACARDI employment yearly SCORE: tables not loaded"};
     }
@@ -389,9 +382,9 @@ double EmploymentYearlyTables::draw_start_duration(unsigned int age, int gender_
         }
     }
     if (band == nullptr) {
-        throw core::HgpsException{fmt::format(
-            "JACARDI employment yearly: no start-duration row for age {} gender {}", age,
-            gender_code)};
+        throw core::HgpsException{
+            fmt::format("JACARDI employment yearly: no start-duration row for age {} gender {}",
+                        age, gender_code)};
     }
 
     // MAHIMA: Categories D0, D1, D2 in that order. One uniform draw.
@@ -418,12 +411,12 @@ EmploymentYearlyTables::finish_retired(int detailed_id,
     return out;
 }
 
-EmploymentYearlyTables::State EmploymentYearlyTables::transition(
-    unsigned int age, int gender_code, int education_id, int year, const State &current,
-    const EmploymentStaticTables &static_tables, Random &rng) const {
+EmploymentYearlyTables::State
+EmploymentYearlyTables::transition(unsigned int age, int gender_code, int education_id, int year,
+                                   const State &current,
+                                   const EmploymentStaticTables &static_tables, Random &rng) const {
     const int from_id = static_cast<int>(current.detailed_id);
-    const int duration =
-        std::isfinite(current.duration) ? static_cast<int>(current.duration) : 0;
+    const int duration = std::isfinite(current.duration) ? static_cast<int>(current.duration) : 0;
     const auto scored = score(year, from_id, age, gender_code, education_id, duration);
     const int drawn = draw_active(scored.probability, rng);
     State out;
@@ -456,7 +449,8 @@ EmploymentYearlyTables::step(unsigned int age, core::Gender gender, int educatio
         out.cat4_id = assigned.cat4_id;
         if (std::isfinite(assigned.detailed_id) &&
             static_cast<int>(assigned.detailed_id) == unemployed_id) {
-            out.duration = draw_start_duration(age, EmploymentStaticTables::gender_code(gender), rng);
+            out.duration =
+                draw_start_duration(age, EmploymentStaticTables::gender_code(gender), rng);
         }
         return out;
     }

@@ -5,11 +5,10 @@
 
 namespace hgps {
 
-JacardiModelUpdate::JacardiModelUpdate(
-    std::shared_ptr<const EducationLifecycleTables> education,
-    std::shared_ptr<const EmploymentStaticTables> employment,
-    std::shared_ptr<const EmploymentYearlyTables> yearly,
-    std::shared_ptr<const MotherGroupTables> mother)
+JacardiModelUpdate::JacardiModelUpdate(std::shared_ptr<const EducationLifecycleTables> education,
+                                       std::shared_ptr<const EmploymentStaticTables> employment,
+                                       std::shared_ptr<const EmploymentYearlyTables> yearly,
+                                       std::shared_ptr<const MotherGroupTables> mother)
     : education_{std::move(education)}, employment_{std::move(employment)},
       yearly_{std::move(yearly)}, mother_{std::move(mother)} {
     const bool has_edu = education_ && education_->has_draw_at_19() && education_->has_upgrades();
@@ -57,10 +56,10 @@ void JacardiModelUpdate::apply_employment(Person &person, int year, Random &rng)
         current.cat4_id = employment_now.cat4_id;
         current.duration = get_person_unemployment_duration(person);
         const auto next = yearly_->step(person.age, person.gender, education_id, year, current,
-                                         *employment_, rng);
-        set_person_employment(
-            person, EmploymentStaticTables::Assignment{.detailed_id = next.detailed_id,
-                                                       .cat4_id = next.cat4_id});
+                                        *employment_, rng);
+        set_person_employment(person,
+                              EmploymentStaticTables::Assignment{.detailed_id = next.detailed_id,
+                                                                 .cat4_id = next.cat4_id});
         set_person_unemployment_duration(person, next.duration);
         return;
     }
@@ -93,8 +92,8 @@ void JacardiModelUpdate::update_risk_factors(RuntimeContext &context) {
             const int mother_group = person_has_mother_group(person)
                                          ? static_cast<int>(get_person_mother_group(person))
                                          : 0;
-            const double next = education_->update(person.age, person.gender, year, current, rng,
-                                                   mother_group);
+            const double next =
+                education_->update(person.age, person.gender, year, current, rng, mother_group);
             set_person_education(person, next);
         }
 

@@ -77,8 +77,7 @@ class EducationLifecycleTables {
 
   private:
     const Stratum *find_draw_at_19(int year, int gender, int mother_group) const;
-    const Stratum *find_upgrade(int year, int age, int gender, int from_id,
-                                int mother_group) const;
+    const Stratum *find_upgrade(int year, int age, int gender, int from_id, int mother_group) const;
 
     std::unordered_map<std::uint64_t, Stratum> lookup_;
     std::unordered_map<std::uint64_t, Stratum> draw_at_19_;
