@@ -330,7 +330,7 @@ std::shared_ptr<EmploymentYearlyTables> load_slovenia_yearly() {
                 std::any_cast<std::string>(table.column("condition").value(i)) ==
                 "below statutory age";
             anchor.value = std::any_cast<double>(table.column("value").value(i));
-            anchors.emplace_back(std::move(anchor));
+            anchors.emplace_back(anchor);
         }
         tables->set_anchors(std::move(anchors));
     }
