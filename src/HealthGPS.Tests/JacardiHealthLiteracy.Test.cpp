@@ -162,8 +162,9 @@ TEST(JacardiHealthLiteracy, SameGroupUpgradeDoesNothing) {
           3.5}});
     EXPECT_DOUBLE_EQ(60.0, tables->apply_group_upgrade(60.0, HealthLiteracyTables::group_upper,
                                                        HealthLiteracyTables::group_upper));
-    EXPECT_NEAR(63.5, tables->apply_group_upgrade(60.0, HealthLiteracyTables::group_upper,
-                                                  HealthLiteracyTables::group_tertiary),
+    EXPECT_NEAR(63.5,
+                tables->apply_group_upgrade(60.0, HealthLiteracyTables::group_upper,
+                                            HealthLiteracyTables::group_tertiary),
                 1e-12);
 }
 
@@ -194,9 +195,10 @@ TEST(JacardiHealthLiteracy, CheckCsvSampleRows) {
     info.name = pack_dir() / "hl_check.csv";
     info.format = "csv";
     info.delimiter = ",";
-    info.columns = {{"age", "integer"},      {"gender", "integer"},   {"education_id", "integer"},
-                    {"employment4_id", "integer"}, {"predicted", "double"}, {"hl_u005", "double"},
-                    {"hl_u050", "double"},    {"hl_u095", "double"}};
+    info.columns = {{"age", "integer"},          {"gender", "integer"},
+                    {"education_id", "integer"}, {"employment4_id", "integer"},
+                    {"predicted", "double"},     {"hl_u005", "double"},
+                    {"hl_u050", "double"},       {"hl_u095", "double"}};
     const auto check = hgps::input::load_datatable_from_csv(info);
     ASSERT_GT(check.num_rows(), 0U);
     for (std::size_t i = 0; i < check.num_rows(); i += 40) {
@@ -204,15 +206,16 @@ TEST(JacardiHealthLiteracy, CheckCsvSampleRows) {
         const auto gender = std::any_cast<int>(check.column("gender").value(i));
         const auto education_id = std::any_cast<int>(check.column("education_id").value(i));
         const auto employment4 = std::any_cast<int>(check.column("employment4_id").value(i));
-        const auto predicted = tables->predicted(static_cast<unsigned>(age), gender, education_id,
-                                                 employment4);
+        const auto predicted =
+            tables->predicted(static_cast<unsigned>(age), gender, education_id, employment4);
         EXPECT_NEAR(std::any_cast<double>(check.column("predicted").value(i)), predicted, 1e-4)
             << "row=" << i;
         const double uniforms[] = {0.05, 0.50, 0.95};
         const char *columns[] = {"hl_u005", "hl_u050", "hl_u095"};
         for (int u = 0; u < 3; ++u) {
             const double score = HealthLiteracyTables::clamp_score(
-                predicted + tables->residual(static_cast<unsigned>(age), education_id, uniforms[u]));
+                predicted +
+                tables->residual(static_cast<unsigned>(age), education_id, uniforms[u]));
             EXPECT_NEAR(std::any_cast<double>(check.column(columns[u]).value(i)), score, 1e-4)
                 << "row=" << i << " " << columns[u];
         }

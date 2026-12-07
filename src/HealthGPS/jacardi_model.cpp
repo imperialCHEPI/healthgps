@@ -61,9 +61,9 @@ void JacardiModel::apply_hls_first(Person &person, Random &rng) const {
         return;
     }
     const int employment4 = static_cast<int>(get_person_employment(person).cat4_id);
-    const auto assigned = health_literacy_->assign(
-        person.age, person.gender, static_cast<int>(get_person_education(person)), employment4,
-        rng);
+    const auto assigned =
+        health_literacy_->assign(person.age, person.gender,
+                                 static_cast<int>(get_person_education(person)), employment4, rng);
     set_person_hls(person, assigned.score);
     set_person_hls_uniform(person, assigned.uniform);
 }

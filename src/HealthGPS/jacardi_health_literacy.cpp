@@ -15,8 +15,7 @@ namespace {
 const auto hls_factor = core::Identifier{"HLS"};
 const auto hls_uniform_factor = core::Identifier{"HlsU"};
 
-double require_coef(const std::unordered_map<std::string, double> &coefficients,
-                    const char *name) {
+double require_coef(const std::unordered_map<std::string, double> &coefficients, const char *name) {
     const auto it = coefficients.find(name);
     if (it == coefficients.end()) {
         throw core::HgpsException{fmt::format("JACARDI HLS: missing coefficient '{}'", name)};
@@ -172,9 +171,9 @@ double HealthLiteracyTables::residual(unsigned int age, int education_id, double
     return points.back().second;
 }
 
-HealthLiteracyTables::Assignment
-HealthLiteracyTables::assign(unsigned int age, core::Gender gender, int education_id,
-                             int employment4_id, Random &rng) const {
+HealthLiteracyTables::Assignment HealthLiteracyTables::assign(unsigned int age, core::Gender gender,
+                                                              int education_id, int employment4_id,
+                                                              Random &rng) const {
     // MAHIMA: Steps 1–5, once. Under 19 stays missing because education and employment,
     // which this formula needs, are missing then.
     if (age < age_assign_min) {
@@ -189,8 +188,7 @@ HealthLiteracyTables::assign(unsigned int age, core::Gender gender, int educatio
     return out;
 }
 
-double HealthLiteracyTables::apply_group_upgrade(double score, int from_group,
-                                                 int to_group) const {
+double HealthLiteracyTables::apply_group_upgrade(double score, int from_group, int to_group) const {
     // MAHIMA: Step 6. Only a rise of group (basic → upper, basic → tertiary, upper →
     // tertiary). A step inside a group (id 1→2 or 4→6) adds nothing. hl_u is not redrawn
     // and the residual table is not read again. The shift is the education-coefficient
@@ -200,8 +198,8 @@ double HealthLiteracyTables::apply_group_upgrade(double score, int from_group,
     }
     const auto it = shifts_.find(shift_key(from_group, to_group));
     if (it == shifts_.end()) {
-        throw core::HgpsException{fmt::format(
-            "JACARDI HLS: no education shift from group {} to {}", from_group, to_group)};
+        throw core::HgpsException{fmt::format("JACARDI HLS: no education shift from group {} to {}",
+                                              from_group, to_group)};
     }
     return clamp_score(score + it->second);
 }

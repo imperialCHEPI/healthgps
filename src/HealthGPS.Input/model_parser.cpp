@@ -2284,8 +2284,7 @@ int hls_group_code(const std::string &name) {
     if (name == "Tertiary") {
         return hgps::HealthLiteracyTables::group_tertiary;
     }
-    throw hgps::core::HgpsException{
-        fmt::format("JACARDI HLS: unknown education group '{}'", name)};
+    throw hgps::core::HgpsException{fmt::format("JACARDI HLS: unknown education group '{}'", name)};
 }
 
 int hls_age_band(const std::string &name) {
@@ -2309,8 +2308,8 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
         return nullptr;
     }
     const auto &node = opt["HLS"];
-    for (const char *slot : {"coefficients", "age_part", "education_map", "residual_table",
-                             "education_change"}) {
+    for (const char *slot :
+         {"coefficients", "age_part", "education_map", "residual_table", "education_change"}) {
         if (!node.contains(slot)) {
             throw hgps::core::HgpsException{
                 fmt::format("JACARDI HLS requires the '{}' CSV slot", slot)};
@@ -2319,8 +2318,8 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
 
     auto tables = std::make_shared<hgps::HealthLiteracyTables>();
     {
-        const auto csv = load_datatable_from_csv(
-            hgps::input::get_file_info(node["coefficients"], root_path));
+        const auto csv =
+            load_datatable_from_csv(hgps::input::get_file_info(node["coefficients"], root_path));
         std::unordered_map<std::string, double> coefs;
         for (std::size_t i = 0; i < csv.num_rows(); ++i) {
             coefs.emplace(std::any_cast<std::string>(csv.column("Factor").value(i)),
@@ -2346,8 +2345,8 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
         tables->set_age_part(age_part, present);
     }
     {
-        const auto csv = load_datatable_from_csv(
-            hgps::input::get_file_info(node["education_map"], root_path));
+        const auto csv =
+            load_datatable_from_csv(hgps::input::get_file_info(node["education_map"], root_path));
         std::array<hgps::HealthLiteracyTables::EducationRow, 8> education{};
         for (std::size_t i = 0; i < csv.num_rows(); ++i) {
             const auto id = std::any_cast<int>(csv.column("education_id").value(i));
@@ -2364,8 +2363,8 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
         tables->set_education_map(education);
     }
     {
-        const auto csv = load_datatable_from_csv(
-            hgps::input::get_file_info(node["residual_table"], root_path));
+        const auto csv =
+            load_datatable_from_csv(hgps::input::get_file_info(node["residual_table"], root_path));
         std::unordered_map<int, std::vector<std::pair<double, double>>> cells;
         for (std::size_t i = 0; i < csv.num_rows(); ++i) {
             const int band =

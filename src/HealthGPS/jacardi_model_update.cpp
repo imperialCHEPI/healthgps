@@ -5,10 +5,9 @@
 
 namespace hgps {
 
-JacardiModelUpdate::JacardiModelUpdate(
-    std::shared_ptr<const EducationLifecycleTables> education,
-    std::shared_ptr<const EmploymentStaticTables> employment,
-    std::shared_ptr<const HealthLiteracyTables> health_literacy)
+JacardiModelUpdate::JacardiModelUpdate(std::shared_ptr<const EducationLifecycleTables> education,
+                                       std::shared_ptr<const EmploymentStaticTables> employment,
+                                       std::shared_ptr<const HealthLiteracyTables> health_literacy)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)} {
     const bool has_edu = education_ && education_->has_draw_at_19() && education_->has_upgrades();
@@ -57,8 +56,8 @@ void JacardiModelUpdate::apply_hls(Person &person, int education_before, Random 
     const int group_now = health_literacy_->education_group(education_now);
     // MAHIMA: group 0 is basic, a real group. Only -1 means "no education last year".
     if (education_before >= 0 && group_now > education_before) {
-        set_person_hls(person, health_literacy_->apply_group_upgrade(
-                                   get_person_hls(person), education_before, group_now));
+        set_person_hls(person, health_literacy_->apply_group_upgrade(get_person_hls(person),
+                                                                     education_before, group_now));
     }
 }
 
@@ -75,8 +74,8 @@ void JacardiModelUpdate::update_risk_factors(RuntimeContext &context) {
         // so turning 19 is a first HLS draw, not an upgrade shift.
         int group_before = -1;
         if (health_literacy_ && health_literacy_->ready() && person_has_education(person)) {
-            group_before = health_literacy_->education_group(
-                static_cast<int>(get_person_education(person)));
+            group_before =
+                health_literacy_->education_group(static_cast<int>(get_person_education(person)));
         }
 
         if (education_ && education_->has_draw_at_19() && education_->has_upgrades()) {
