@@ -7,6 +7,7 @@
 #include <cmath>
 #include <fmt/format.h>
 #include <unordered_map>
+#include <utility>
 
 namespace hgps {
 namespace {
@@ -49,7 +50,9 @@ bool anchor_matches(const EmploymentYearlyTables::Anchor &anchor, int gender_cod
     }
     // MAHIMA: "below statutory age" means actual age < this year's threshold_age, not ã.
     // "always" has below_statutory false, so those rows are not cut off at the pension age.
-    return !anchor.below_statutory || static_cast<int>(age) < threshold_age;
+    // MAHIMA: std::cmp_less compares the unsigned age with the signed threshold without
+    // narrowing age first (age can be above 127 in principle; the pension age is a small int).
+    return !anchor.below_statutory || std::cmp_less(age, threshold_age);
 }
 
 std::array<double, EmploymentYearlyTables::category_count>
@@ -119,7 +122,7 @@ void EmploymentYearlyTables::set_coefficients(
         std::vector<Term> stored;
         stored.reserve(terms.size());
         for (const auto &[name, coefficient] : terms) {
-            stored.push_back(Term{.factor = parse_factor(name), .coefficient = coefficient});
+            stored.emplace_back(Term{.factor = parse_factor(name), .coefficient = coefficient});
         }
         coefficients_.emplace(key, std::move(stored));
     }
@@ -178,7 +181,7 @@ double EmploymentYearlyTables::equation_age(unsigned int age, double shift) {
     // shift is 0 through 2027, +0.25 a year in 2028–2034, and 2 from 2035 (ã can be
     // fractional, e.g. 61.75). Ages under 55 are not shifted. After the shift, cap at 80
     // so the splines stay inside the knot range the partner estimated.
-    const double shifted = static_cast<int>(age) >= age_shift_from
+    const double shifted = std::cmp_greater_equal(age, age_shift_from)
                                ? static_cast<double>(age) - shift
                                : static_cast<double>(age);
     return (std::min)(shifted, static_cast<double>(age_cap));
@@ -266,7 +269,7 @@ const EmploymentYearlyTables::PensionYear &EmploymentYearlyTables::pension_for(i
 
 double EmploymentYearlyTables::factor_value(FactorId factor, double age_equation,
                                             const std::array<double, 3> &splines, int gender_code,
-                                            const EducationFactors &education, int duration) const {
+                                            const EducationFactors &education, int duration) {
     switch (factor) {
     case FactorId::intercept:
         return 1.0;
@@ -375,8 +378,8 @@ double EmploymentYearlyTables::draw_start_duration(unsigned int age, int gender_
                                                    Random &rng) const {
     const DurationBand *band = nullptr;
     for (const auto &row : duration_bands_) {
-        if (row.gender == gender_code && static_cast<int>(age) >= row.age_from &&
-            static_cast<int>(age) <= row.age_to) {
+        if (row.gender == gender_code && std::cmp_greater_equal(age, row.age_from) &&
+            std::cmp_less_equal(age, row.age_to)) {
             band = &row;
             break;
         }
@@ -403,7 +406,7 @@ double EmploymentYearlyTables::draw_start_duration(unsigned int age, int gender_
 
 EmploymentYearlyTables::State
 EmploymentYearlyTables::finish_retired(int detailed_id,
-                                       const EmploymentStaticTables &static_tables) const {
+                                       const EmploymentStaticTables &static_tables) {
     State out;
     out.detailed_id = static_cast<double>(detailed_id);
     out.cat4_id = static_cast<double>(static_tables.recode(detailed_id));
@@ -466,11 +469,11 @@ EmploymentYearlyTables::step(unsigned int age, core::Gender gender, int educatio
     // in the quarter-year reform steps). One uniform draw. If they are not selected, they
     // fall through to the yearly equation, which is how a person landing exactly on the
     // threshold can remain in work for that one year.
-    if (detailed == retired_id && static_cast<int>(age) >= pension.threshold_age) {
+    if (detailed == retired_id && std::cmp_greater_equal(age, pension.threshold_age)) {
         return finish_retired(retired_id, static_tables);
     }
-    if (static_cast<int>(age) >= pension.threshold_age) {
-        const bool forced = static_cast<int>(age) > pension.threshold_age ||
+    if (std::cmp_greater_equal(age, pension.threshold_age)) {
+        const bool forced = std::cmp_greater(age, pension.threshold_age) ||
                             rng.next_double() < pension.retired_share;
         if (forced) {
             return finish_retired(retired_id, static_tables);

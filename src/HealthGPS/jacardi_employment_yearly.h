@@ -143,13 +143,18 @@ class EmploymentYearlyTables {
     static int coef_key(int from_id, int category) noexcept;
     static FactorId parse_factor(const std::string &name);
     const PensionYear &pension_for(int year) const;
-    double factor_value(FactorId factor, double age_equation, const std::array<double, 3> &splines,
-                        int gender_code, const EducationFactors &education, int duration) const;
+    // MAHIMA: Pure lookup of one factor's number. It does not read the loaded tables, so it
+    // is static. The caller has already built ã, the splines, and the education row.
+    static double factor_value(FactorId factor, double age_equation,
+                               const std::array<double, 3> &splines, int gender_code,
+                               const EducationFactors &education, int duration);
     void add_anchors(std::array<double, category_count> &logits,
                      const std::array<bool, category_count> &active, int gender_code,
                      unsigned int age, double age_equation, int education_id,
                      int threshold_age) const;
-    State finish_retired(int detailed_id, const EmploymentStaticTables &static_tables) const;
+    // MAHIMA: Does not read yearly tables. Recode comes from the static map; D is cleared
+    // because a forced or already-retired person is not unemployed.
+    static State finish_retired(int detailed_id, const EmploymentStaticTables &static_tables);
     State transition(unsigned int age, int gender_code, int education_id, int year,
                      const State &current, const EmploymentStaticTables &static_tables,
                      Random &rng) const;

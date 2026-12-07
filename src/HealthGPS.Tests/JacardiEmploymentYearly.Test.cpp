@@ -61,10 +61,10 @@ EmploymentYearlyTables::KnotSet knots_from(std::initializer_list<double> values)
 std::shared_ptr<EmploymentStaticTables> recode_tables() {
     auto tables = std::make_shared<EmploymentStaticTables>();
     std::unordered_map<int, std::vector<EmploymentStaticTables::FactorTerm>> coefs;
-    coefs[1].push_back(
+    coefs[1].emplace_back(
         EmploymentStaticTables::FactorTerm{.factor = "Intercept", .coefficient = 0.0});
     for (int cat = 2; cat <= 6; ++cat) {
-        coefs[cat].push_back(
+        coefs[cat].emplace_back(
             EmploymentStaticTables::FactorTerm{.factor = "Intercept", .coefficient = -20.0});
     }
     tables->set_coefficients(std::move(coefs));
@@ -91,12 +91,12 @@ std::shared_ptr<EmploymentYearlyTables> pension_only_tables() {
     tables->set_pension(std::move(pension));
     std::unordered_map<int, std::vector<std::pair<std::string, double>>> coefs;
     // MAHIMA: From Employed, category 6 would win if a transition ran. First draw must not use it.
-    coefs[(1 << 3) | 6].push_back({"Intercept", 50.0});
-    coefs[(1 << 3) | 1].push_back({"Intercept", 0.0});
-    coefs[(2 << 3) | 2].push_back({"Intercept", 0.0});
+    coefs[(1 << 3) | 6].emplace_back("Intercept", 50.0);
+    coefs[(1 << 3) | 1].emplace_back("Intercept", 0.0);
+    coefs[(2 << 3) | 2].emplace_back("Intercept", 0.0);
     for (int cat = 1; cat <= 6; ++cat) {
         if (cat != 2) {
-            coefs[(2 << 3) | cat].push_back({"Intercept", -30.0});
+            coefs[(2 << 3) | cat].emplace_back("Intercept", -30.0);
         }
     }
     tables->set_coefficients(std::move(coefs));
@@ -330,7 +330,7 @@ std::shared_ptr<EmploymentYearlyTables> load_slovenia_yearly() {
                 std::any_cast<std::string>(table.column("condition").value(i)) ==
                 "below statutory age";
             anchor.value = std::any_cast<double>(table.column("value").value(i));
-            anchors.push_back(anchor);
+            anchors.emplace_back(std::move(anchor));
         }
         tables->set_anchors(std::move(anchors));
     }
@@ -397,7 +397,7 @@ TEST(JacardiEmploymentYearly, ScoreMatchesCheckCsvSampleRows) {
             std::string field;
             std::stringstream splitter{line};
             while (std::getline(splitter, field, ',')) {
-                fields.push_back(field);
+                fields.emplace_back(std::move(field));
             }
             ASSERT_EQ(12U, fields.size()) << line;
             const int year = std::stoi(fields[0]);
@@ -408,8 +408,10 @@ TEST(JacardiEmploymentYearly, ScoreMatchesCheckCsvSampleRows) {
             const int duration = fields[5].empty() ? 0 : std::stoi(fields[5]);
             std::array<double, 6> probs{};
             for (int c = 0; c < 6; ++c) {
-                probs[static_cast<std::size_t>(c)] =
-                    std::stod(fields[static_cast<std::size_t>(c + 6)]);
+                // MAHIMA: Widen c before adding 6. Casting (c + 6) widens after the add,
+                // which is the misplaced-widening-cast clang-tidy warns about.
+                const auto index = static_cast<std::size_t>(c);
+                probs[index] = std::stod(fields[index + 6U]);
             }
             const auto scored = tables->score(year, from_id, static_cast<unsigned>(age), gender,
                                               education_id, duration);
