@@ -40,6 +40,8 @@ target_sources(
             "jacardi_education_lifecycle.h"
             "jacardi_employment_static.cpp"
             "jacardi_employment_static.h"
+            "jacardi_health_literacy.cpp"
+            "jacardi_health_literacy.h"
             "jacardi_model.cpp"
             "jacardi_model.h"
             "jacardi_model_update.cpp"

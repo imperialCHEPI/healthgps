@@ -10,6 +10,7 @@
 #include "HealthGPS.Core/string_util.h"
 #include "HealthGPS/jacardi_education_lifecycle.h"
 #include "HealthGPS/jacardi_employment_static.h"
+#include "HealthGPS/jacardi_health_literacy.h"
 #include "HealthGPS/jacardi_model.h"
 #include "HealthGPS/jacardi_model_update.h"
 #include "HealthGPS/predictor_resolver.h"
@@ -2273,6 +2274,127 @@ load_optional_employment(const nlohmann::json &opt, const std::filesystem::path 
     return load_employment_static_tables(opt["Employment"], root_path);
 }
 
+int hls_group_code(const std::string &name) {
+    if (name == "Basic") {
+        return hgps::HealthLiteracyTables::group_basic;
+    }
+    if (name == "Upper secondary") {
+        return hgps::HealthLiteracyTables::group_upper;
+    }
+    if (name == "Tertiary") {
+        return hgps::HealthLiteracyTables::group_tertiary;
+    }
+    throw hgps::core::HgpsException{
+        fmt::format("JACARDI HLS: unknown education group '{}'", name)};
+}
+
+int hls_age_band(const std::string &name) {
+    if (name == "18-64") {
+        return 0;
+    }
+    if (name == "65-74") {
+        return 1;
+    }
+    if (name == "75+") {
+        return 2;
+    }
+    throw hgps::core::HgpsException{fmt::format("JACARDI HLS: unknown age group '{}'", name)};
+}
+
+/// MAHIMA: Load the five HLS-SI19 tables. The old single-file linear slot has no age_part,
+/// so it is left unloaded instead of failing on a file that was never delivered.
+std::shared_ptr<hgps::HealthLiteracyTables>
+load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::path &root_path) {
+    if (!opt.contains("HLS") || !opt["HLS"].contains("age_part")) {
+        return nullptr;
+    }
+    const auto &node = opt["HLS"];
+    for (const char *slot : {"coefficients", "age_part", "education_map", "residual_table",
+                             "education_change"}) {
+        if (!node.contains(slot)) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI HLS requires the '{}' CSV slot", slot)};
+        }
+    }
+
+    auto tables = std::make_shared<hgps::HealthLiteracyTables>();
+    {
+        const auto csv = load_datatable_from_csv(
+            hgps::input::get_file_info(node["coefficients"], root_path));
+        std::unordered_map<std::string, double> coefs;
+        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+            coefs.emplace(std::any_cast<std::string>(csv.column("Factor").value(i)),
+                          std::any_cast<double>(csv.column("Coefficient").value(i)));
+        }
+        tables->set_coefficients(std::move(coefs));
+    }
+    {
+        const auto csv =
+            load_datatable_from_csv(hgps::input::get_file_info(node["age_part"], root_path));
+        std::array<double, hgps::HealthLiteracyTables::age_cap + 1> age_part{};
+        std::array<bool, hgps::HealthLiteracyTables::age_cap + 1> present{};
+        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+            const auto age = std::any_cast<int>(csv.column("age").value(i));
+            if (age < 0 || age > static_cast<int>(hgps::HealthLiteracyTables::age_cap)) {
+                throw hgps::core::HgpsException{
+                    fmt::format("JACARDI HLS age part: age {} out of 0..90", age)};
+            }
+            age_part[static_cast<std::size_t>(age)] =
+                std::any_cast<double>(csv.column("AgePart").value(i));
+            present[static_cast<std::size_t>(age)] = true;
+        }
+        tables->set_age_part(age_part, present);
+    }
+    {
+        const auto csv = load_datatable_from_csv(
+            hgps::input::get_file_info(node["education_map"], root_path));
+        std::array<hgps::HealthLiteracyTables::EducationRow, 8> education{};
+        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+            const auto id = std::any_cast<int>(csv.column("education_id").value(i));
+            if (id < 1 || id > 7) {
+                throw hgps::core::HgpsException{
+                    fmt::format("JACARDI HLS education map: id {} out of 1..7", id)};
+            }
+            auto &row = education[static_cast<std::size_t>(id)];
+            row.upper_secondary = std::any_cast<double>(csv.column("UpperSecondary").value(i));
+            row.tertiary = std::any_cast<double>(csv.column("Tertiary").value(i));
+            row.group = hls_group_code(
+                std::any_cast<std::string>(csv.column("residual_education_group").value(i)));
+        }
+        tables->set_education_map(education);
+    }
+    {
+        const auto csv = load_datatable_from_csv(
+            hgps::input::get_file_info(node["residual_table"], root_path));
+        std::unordered_map<int, std::vector<std::pair<double, double>>> cells;
+        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+            const int band =
+                hls_age_band(std::any_cast<std::string>(csv.column("age_group").value(i)));
+            const int group =
+                hls_group_code(std::any_cast<std::string>(csv.column("education_group").value(i)));
+            cells[(band << 4) | group].emplace_back(
+                std::any_cast<double>(csv.column("prob").value(i)),
+                std::any_cast<double>(csv.column("residual").value(i)));
+        }
+        tables->set_residuals(std::move(cells));
+    }
+    {
+        const auto csv = load_datatable_from_csv(
+            hgps::input::get_file_info(node["education_change"], root_path));
+        std::unordered_map<int, double> shifts;
+        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+            const int from_group =
+                hls_group_code(std::any_cast<std::string>(csv.column("from_group").value(i)));
+            const int to_group =
+                hls_group_code(std::any_cast<std::string>(csv.column("to_group").value(i)));
+            shifts.emplace(hgps::HealthLiteracyTables::shift_key(from_group, to_group),
+                           std::any_cast<double>(csv.column("shift").value(i)));
+        }
+        tables->set_education_shifts(std::move(shifts));
+    }
+    return tables;
+}
+
 } // namespace
 
 std::unique_ptr<hgps::JacardiModelDefinition>
@@ -2281,12 +2403,13 @@ load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuratio
     // MAHIMA: Opt-in ladder — Education and/or Employment; at least one required.
     auto education = load_optional_education_static(opt, config.root_path);
     auto employment = load_optional_employment(opt, config.root_path);
+    auto health_literacy = load_optional_health_literacy(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModel requires Education and/or Employment CSV slots"};
     }
-    return std::make_unique<hgps::JacardiModelDefinition>(std::move(education),
-                                                          std::move(employment));
+    return std::make_unique<hgps::JacardiModelDefinition>(
+        std::move(education), std::move(employment), std::move(health_literacy));
 }
 
 std::unique_ptr<hgps::JacardiModelUpdateDefinition>
@@ -2295,12 +2418,13 @@ load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Confi
     // MAHIMA: Opt-in Part B — Education and/or Employment; at least one required.
     auto education = load_optional_education_update(opt, config.root_path);
     auto employment = load_optional_employment(opt, config.root_path);
+    auto health_literacy = load_optional_health_literacy(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModelUpdate requires Education and/or Employment CSV slots"};
     }
-    return std::make_unique<hgps::JacardiModelUpdateDefinition>(std::move(education),
-                                                                std::move(employment));
+    return std::make_unique<hgps::JacardiModelUpdateDefinition>(
+        std::move(education), std::move(employment), std::move(health_literacy));
 }
 
 std::unique_ptr<hgps::RiskFactorModelDefinition>
