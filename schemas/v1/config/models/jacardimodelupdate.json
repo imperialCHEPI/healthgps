@@ -46,7 +46,7 @@
         },
         "Education": {
             "type": "object",
-            "description": "Part B: method + draw_at_19 + upgrade_transitions required; optional lookup for rare 20+ missing fill.",
+            "description": "Part B education. SI lifecycle: draw_at_19 + upgrade_transitions (optional lookup). Romania linear: method + coefficients only.",
             "properties": {
                 "method": {
                     "type": "string"
@@ -59,22 +59,47 @@
                 },
                 "upgrade_transitions": {
                     "$ref": "#/$defs/jacardiCsvSlot"
+                },
+                "coefficients": {
+                    "$ref": "#/$defs/jacardiCsvSlot",
+                    "description": "Romania linear education update coefs"
+                },
+                "knots": {
+                    "$ref": "#/$defs/jacardiCsvSlot"
                 }
             },
             "required": [
-                "method",
-                "draw_at_19",
-                "upgrade_transitions"
+                "method"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "method": {
+                                "const": "empirical_lifecycle_update"
+                            }
+                        },
+                        "required": [
+                            "method"
+                        ]
+                    },
+                    "then": {
+                        "required": [
+                            "draw_at_19",
+                            "upgrade_transitions"
+                        ]
+                    }
+                }
+            ]
         },
         "Employment": {
             "type": "object",
-            "description": "Part B: method + coefficients + recode required (first draw at 19 / hold). Optional BE yearly slots are accepted by schema; engine uses coefs+recode until yearly package is wired.",
+            "description": "Part B employment. Multinomial methods need recode; Romania linear needs method + coefficients only. Optional BE yearly slots accepted; engine uses coefs+recode until yearly is wired.",
             "properties": {
                 "method": {
                     "type": "string",
-                    "description": "multinomial_static (SI hold) or multinomial_yearly (BE pack)"
+                    "description": "multinomial_static | multinomial_yearly | linear (Romania)"
                 },
                 "coefficients": {
                     "$ref": "#/$defs/jacardiCsvSlot"
@@ -109,10 +134,31 @@
             },
             "required": [
                 "method",
-                "coefficients",
-                "recode"
+                "coefficients"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "method": {
+                                "enum": [
+                                    "multinomial_static",
+                                    "multinomial_yearly"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "method"
+                        ]
+                    },
+                    "then": {
+                        "required": [
+                            "recode"
+                        ]
+                    }
+                }
+            ]
         },
         "MotherGroup": {
             "type": "object",

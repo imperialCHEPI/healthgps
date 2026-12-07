@@ -111,14 +111,21 @@ int EmploymentStaticTables::gender_code(core::Gender gender) {
 }
 
 EmploymentStaticTables::AgeFactors EmploymentStaticTables::compute_age_factors(int age_capped) {
-    // MAHIMA: Age RCS_j = [(a-t_j)_+^3 - (a-66)_+^3*(80-t_j)/14 + (a-80)_+^3*(66-t_j)/14] / 3481
+    // MAHIMA: Static AgeRcs uses one fixed knot set for every category: 21, 24, 28, 43,
+    // 55, 66, 80. That is not the yearly AgeSpline, whose knots change with last year's
+    // status. Five basis functions because there are seven knots (K-2 = 5). The last two
+    // knots, 66 and 80, are the linear-tail constraints, and 14 is 80-66. The divisor
+    // 3481 is (80-21)^2. SchoolFade is a separate straight fade from age 19 to 22:
+    // max(0, 22-a)/3, so it is 1 at 19, about 0.67 at 20, about 0.33 at 21, and 0 from 22.
+    // AgeRcs_j = [(a-t_j)_+^3 - (a-66)_+^3*(80-t_j)/14 + (a-80)_+^3*(66-t_j)/14] / 3481
     AgeFactors out;
     out.age = static_cast<double>(age_capped);
     out.school_fade = (std::max)(0.0, 22.0 - out.age) / 3.0;
     for (int j = 0; j < 5; ++j) {
         const double tj = k_knots[static_cast<std::size_t>(j)];
-        // MAHIMA: Parentheses make '-'/'+'/ '*'/'/' order explicit (clang-tidy
-        // math-missing-parens).
+        // MAHIMA: The three truncated cubes are the same shape as the yearly spline.
+        // Parentheses make the subtract-then-add order explicit so clang-tidy does not
+        // treat the mixed + and * as ambiguous.
         const double term =
             pos_cube(out.age - tj) -
             (pos_cube(out.age - k_knot_penultimate) * (k_knot_last - tj) / k_knot_span) +
@@ -243,7 +250,13 @@ EmploymentStaticTables::Assignment EmploymentStaticTables::initialise(unsigned i
 EmploymentStaticTables::Assignment
 EmploymentStaticTables::update(unsigned int age, core::Gender gender, int education_id,
                                const Assignment &current, Random &rng) const {
-    // MAHIMA: Part B — under 19 missing; first assign at 19+ if still missing; else hold.
+    // MAHIMA: Hold path used only when the yearly CSV package is not loaded.
+    // Under 19 both ids stay missing. A person who just reached 19 with no status gets the
+    // same SCORE/DRAW/recode as the start year. Everyone who already has a status keeps it.
+    // That hold was the temporary Part B step 3 from 16 Oct 2026. JacardiModelUpdate calls
+    // EmploymentYearlyTables::step instead when employment_yearly_*.csv is configured, so
+    // this function is not the Slovenia 2026+ transition. It remains for packs that only
+    // ship the static coefficients.
     if (age <= age_missing_max) {
         return Assignment{};
     }

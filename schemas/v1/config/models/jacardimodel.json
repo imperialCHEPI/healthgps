@@ -70,19 +70,19 @@
         },
         "Employment": {
             "type": "object",
-            "description": "Employment Part A: method + coefficients + recode required. Optional BE knots / pension_step CSVs (schema accepts; yearly package may use them later).",
+            "description": "Employment Part A. SI/BE multinomial_static: coefficients + recode (recode required when method is multinomial_*). Romania linear: method + coefficients only. Optional BE knots / pension_step.",
             "properties": {
                 "method": {
                     "type": "string",
-                    "description": "Expected: multinomial_static"
+                    "description": "multinomial_static | multinomial_yearly | linear (Romania)"
                 },
                 "coefficients": {
                     "$ref": "#/$defs/jacardiCsvSlot",
-                    "description": "employment_static_coefs.csv"
+                    "description": "Coef CSV (static multinomial or linear)"
                 },
                 "recode": {
                     "$ref": "#/$defs/jacardiCsvSlot",
-                    "description": "employment_4cat_recode.csv"
+                    "description": "employment_4cat_recode.csv — required for multinomial_static / yearly"
                 },
                 "knots": {
                     "$ref": "#/$defs/jacardiCsvSlot",
@@ -91,14 +91,39 @@
                 "pension_step": {
                     "$ref": "#/$defs/jacardiCsvSlot",
                     "description": "Optional employment_pension_step_ages.csv (BE)"
+                },
+                "start_duration_shares": {
+                    "$ref": "#/$defs/jacardiCsvSlot",
+                    "description": "Slovenia start-year unemployment duration shares (D0/D1/D2)"
                 }
             },
             "required": [
                 "method",
-                "coefficients",
-                "recode"
+                "coefficients"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "method": {
+                                "enum": [
+                                    "multinomial_static",
+                                    "multinomial_yearly"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "method"
+                        ]
+                    },
+                    "then": {
+                        "required": [
+                            "recode"
+                        ]
+                    }
+                }
+            ]
         },
         "MotherGroup": {
             "type": "object",
