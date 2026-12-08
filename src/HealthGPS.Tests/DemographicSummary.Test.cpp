@@ -161,9 +161,8 @@ TEST(DemographicSummary, ModuleLoadSummaryBox) {
     EXPECT_NE(output.find("JacardiModel"), std::string::npos);
     // MAHIMA: No HLS in the mapping and no Jacardi tables, so the box stays absent.
     EXPECT_EQ(output.find("HLS assignment"), std::string::npos);
-    EXPECT_EQ(count_occurrences(
-                  output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"),
-              2u);
+    EXPECT_EQ(
+        count_occurrences(output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"), 2u);
 }
 
 TEST(DemographicSummary, PopulationInitAssignsRegionAndEthnicity) {
@@ -225,12 +224,10 @@ TEST(DemographicSummary, HlsAssignmentBoxWhenFactorListed) {
     EXPECT_NE(output.find("  Status             : enabled (lifecycle via JacardiModel / "
                           "JacardiModelUpdate)"),
               std::string::npos);
-    EXPECT_NE(
-        output.find("  HLS                : enabled (via Jacardi risk-factor models)"),
-        std::string::npos);
-    EXPECT_EQ(count_occurrences(output,
-                                "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"),
-              3u);
+    EXPECT_NE(output.find("  HLS                : enabled (via Jacardi risk-factor models)"),
+              std::string::npos);
+    EXPECT_EQ(
+        count_occurrences(output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"), 3u);
 }
 
 TEST(DemographicSummary, HlsAssignmentBoxWhenTablesLoaded) {
@@ -266,10 +263,8 @@ TEST(DemographicSummary, HlsAssignmentBoxWhenTablesLoaded) {
     });
 
     EXPECT_NE(output.find("HLS assignment"), std::string::npos);
-    EXPECT_NE(
-        output.find("  HLS                : enabled (via Jacardi risk-factor models)"),
-        std::string::npos);
-    EXPECT_EQ(count_occurrences(output,
-                                "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"),
-              3u);
+    EXPECT_NE(output.find("  HLS                : enabled (via Jacardi risk-factor models)"),
+              std::string::npos);
+    EXPECT_EQ(
+        count_occurrences(output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"), 3u);
 }

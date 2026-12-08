@@ -208,8 +208,8 @@ double HealthLiteracyTables::residual(unsigned int age, int education_id, double
     // MAHIMA: Parentheses make the multiply happen before the add (clang-tidy
     // math-missing-parens). The lower point plus the fraction of the gap to the next.
     return points[static_cast<std::size_t>(low)] +
-           (fraction * (points[static_cast<std::size_t>(low) + 1U] -
-                        points[static_cast<std::size_t>(low)]));
+           (fraction *
+            (points[static_cast<std::size_t>(low) + 1U] - points[static_cast<std::size_t>(low)]));
 }
 
 HealthLiteracyTables::Assignment HealthLiteracyTables::assign(unsigned int age, core::Gender gender,

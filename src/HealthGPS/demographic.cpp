@@ -1,9 +1,9 @@
 #include "demographic.h"
-#include "jacardi_model.h"
-#include "jacardi_model_update.h"
 #include "HealthGPS.Core/string_util.h"
 #include "HealthGPS.Core/thread_util.h"
 #include "converter.h"
+#include "jacardi_model.h"
+#include "jacardi_model_update.h"
 #include "sync_message.h"
 #include <algorithm>
 #include <cassert>
