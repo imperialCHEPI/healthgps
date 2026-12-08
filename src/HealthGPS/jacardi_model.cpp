@@ -7,9 +7,12 @@ namespace hgps {
 
 JacardiModel::JacardiModel(std::shared_ptr<const EducationLifecycleTables> education,
                            std::shared_ptr<const EmploymentStaticTables> employment,
-                           std::shared_ptr<const HealthLiteracyTables> health_literacy)
+                           std::shared_ptr<const HealthLiteracyTables> health_literacy,
+                           std::shared_ptr<const MotherGroupTables> mother,
+                           std::shared_ptr<const EmploymentYearlyTables> yearly)
     : education_{std::move(education)}, employment_{std::move(employment)},
-      health_literacy_{std::move(health_literacy)} {
+      health_literacy_{std::move(health_literacy)}, mother_{std::move(mother)},
+      yearly_{std::move(yearly)} {
     // MAHIMA: At least one ladder step must be configured (schema is opt-in per step).
     const bool has_edu = education_ && education_->has_lookup();
     const bool has_emp =
@@ -68,21 +71,49 @@ void JacardiModel::apply_hls_first(Person &person, Random &rng) const {
     set_person_hls_uniform(person, assigned.uniform);
 }
 
+void JacardiModel::apply_start_duration(Person &person, Random &rng) const {
+    // MAHIMA: The 2025 start draw is still the static multinomial. The yearly package adds
+    // one extra step: everyone that draw labels Unemployed gets an unemployment duration D
+    // from employment_start_duration_shares.csv (age band x gender, categories D0, D1, D2).
+    // Employed, retired, student, and the inactive statuses do not carry D, so we store NaN.
+    // People under 19 have no employment status, so they get NaN as well. This runs only at
+    // generate. The first status at age 19 in a later year is drawn inside the yearly step.
+    if (!yearly_ || !yearly_->has_duration()) {
+        return;
+    }
+    if (person_has_employment(person) &&
+        static_cast<int>(get_person_employment(person).detailed_id) ==
+            EmploymentYearlyTables::unemployed_id) {
+        set_person_unemployment_duration(
+            person, yearly_->draw_start_duration(
+                        person.age, EmploymentStaticTables::gender_code(person.gender), rng));
+        return;
+    }
+    set_person_unemployment_duration(person, EmploymentYearlyTables::missing);
+}
+
 void JacardiModel::generate_risk_factors(RuntimeContext &context) {
     // MAHIMA: Part A for everyone at start (serial: shared Random is not thread-safe).
+    // Order is mother group, education, employment, then HLS. Duration is an employment
+    // label and runs after HLS because the score does not read D.
     auto &rng = context.random();
     for (auto &person : context.population()) {
         if (!person.is_active()) {
             continue;
         }
+        // MAHIMA: Mother group first (ages 0–18). It does not change the Part A education lookup.
+        if (mother_ && mother_->has_start()) {
+            set_person_mother_group(person, mother_->initialise(person.age, person.gender, rng));
+        }
         apply_education_part_a(person, rng);
         apply_employment_part_a(person, rng);
         apply_hls_first(person, rng);
+        apply_start_duration(person, rng);
     }
 }
 
 void JacardiModel::update_risk_factors(RuntimeContext &context) {
-    // MAHIMA: Fill only still-missing Education / Employment (newborns / ages that stayed NaN).
+    // MAHIMA: Fill only still-missing Education (newborns / ages that stayed NaN).
     auto &rng = context.random();
     for (auto &person : context.population()) {
         if (!person.is_active()) {
@@ -92,20 +123,29 @@ void JacardiModel::update_risk_factors(RuntimeContext &context) {
             apply_education_part_a(person, rng);
         }
         // MAHIMA: Do not draw employment or HLS here. JacardiModelUpdate runs next and
-        // replaces age-19 education with the year×gender draw. Employment and HLS must
-        // see that education, not the lookup value this fill would have used.
+        // replaces age-19 education with the year×gender draw (and the by-mother table
+        // when the person has a mother group). Employment and HLS must see that education,
+        // not the lookup value this fill would have used. Drawing employment here would
+        // also leave a status that the yearly step would then transition in the same year
+        // as the first draw. Leaving the status missing lets the update model do the first
+        // static draw after education, and stop. The first HLS draw for someone turning 19
+        // happens there too, after employment.
     }
 }
 
 JacardiModelDefinition::JacardiModelDefinition(
     std::shared_ptr<EducationLifecycleTables> education,
     std::shared_ptr<EmploymentStaticTables> employment,
-    std::shared_ptr<HealthLiteracyTables> health_literacy)
+    std::shared_ptr<HealthLiteracyTables> health_literacy,
+    std::shared_ptr<MotherGroupTables> mother, std::shared_ptr<EmploymentYearlyTables> yearly)
     : education_{std::move(education)}, employment_{std::move(employment)},
-      health_literacy_{std::move(health_literacy)} {}
+      health_literacy_{std::move(health_literacy)}, mother_{std::move(mother)},
+      yearly_{std::move(yearly)} {}
 
 std::unique_ptr<RiskFactorModel> JacardiModelDefinition::create_model() const {
-    return std::make_unique<JacardiModel>(education_, employment_, health_literacy_);
+    // MAHIMA: Every pointer is forwarded. Null HLS, mother, or yearly means that step is off.
+    return std::make_unique<JacardiModel>(education_, employment_, health_literacy_, mother_,
+                                          yearly_);
 }
 
 } // namespace hgps

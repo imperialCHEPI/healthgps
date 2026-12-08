@@ -2096,9 +2096,10 @@ load_kevinhall_risk_model_definition(const nlohmann::json &opt, const Configurat
 }
 // NOLINTEND(readability-function-cognitive-complexity)
 
-// MAHIMA: Slovenia education, employment, and health-literacy CSV loaders are in
-// jacardi_model_parser.cpp. This file only dispatches on the model name. Add the
-// next model family as its own .cpp the same way, and call it from here.
+// MAHIMA: Slovenia education, employment, health-literacy, yearly employment, and
+// mother-group CSV loaders are in jacardi_model_parser.cpp. This file only dispatches
+// on the model name. Add the next model family as its own .cpp the same way, and call
+// it from here.
 
 std::unique_ptr<hgps::RiskFactorModelDefinition>
 load_risk_model_definition(hgps::RiskFactorModelType model_type,

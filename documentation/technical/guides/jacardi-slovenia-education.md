@@ -184,9 +184,10 @@ cmake --build out/build/windows-release --target HealthGPS.Tests -j 8
 | ----- | --------- | ---- |
 | **Education 15 Oct** | Missing 0–18; draw at 19; upgrades 20–30; new CSVs + `draw_at_19` slot | Green `Jacardi*` + Slovenia smoke |
 | **P1b** | Employment static after education | [Employment guide](jacardi-employment-static.md) |
-| Later | HLS → … → MI | Per ladder CSV deliveries |
+| **Mother education (18 Nov 2026)** | `mother_group_id` for ages 0–18 and later births; by-mother draw at 19 and upgrades at 20–25; from 26 the original tables | This guide, section 9 |
+| Later | HLS → … → MI | Coefficient CSVs are not delivered. No engine model is invented for them. |
 
-Models that use education should apply to people aged **19+** until partners optionally add under-19 values (e.g. mother’s education).
+Models that use a person's own education still apply from age **19**. Mother's education is a separate id, drawn earlier, and it only changes which education table is read at ages 19–25.
 
 ---
 
@@ -197,6 +198,58 @@ Models that use education should apply to people aged **19+** until partners opt
 3. `modelling.risk_factors` includes Education at level 1
 4. Updated lookup / draw19 / upgrade CSVs present in the pack
 5. Schema slot name is `draw_at_19` (not the old `draw_at_22`)
+6. Optional mother slots: static `MotherGroup.start`, update `MotherGroup.newborn` plus `draw_at_19_by_mother` and `upgrade_transitions_by_mother`
+
+---
+
+## 9. Mother's education (18 November 2026)
+
+This does not replace the 15 Oct files. It adds `mother_group_id` (1 low, 2 medium, 3 high) and a second set of tables for ages 19–25.
+
+```mermaid
+flowchart TD
+  Start[2025 start or later birth]
+  AgeQ{Age 0 to 18 at start or a new birth?}
+  DrawG[DRAW mother_group_id once and keep it]
+  NoG[Group stays missing for life]
+  Edu[Own education each year]
+  A19{Age 19 with a group and a by-mother row?}
+  By19[draw_at_19_by_mother]
+  Old19[education_draw_at_19]
+  A25{Age 20 to 25 with a group and a by-mother row?}
+  ByUp[upgrade_transitions_by_mother]
+  OldUp[original upgrades ages 20 to 30]
+  Fixed[Age 31 plus hold]
+  Start --> AgeQ
+  AgeQ -->|yes| DrawG
+  AgeQ -->|no| NoG
+  DrawG --> Edu
+  NoG --> Edu
+  Edu --> A19
+  A19 -->|yes| By19
+  A19 -->|no| Old19
+  By19 --> A25
+  Old19 --> A25
+  A25 -->|yes| ByUp
+  A25 -->|no| OldUp
+  ByUp --> Fixed
+  OldUp --> Fixed
+```
+
+| Who | Rule |
+| --- | ---- |
+| Start population, ages 0–18 | DRAW from `mother_group_start_2025.csv`. The value never changes. |
+| Start population, ages 19+ | Missing. They keep the original education tables. |
+| Births | DRAW from `mother_group_newborn_by_year_ssp2.csv` for that year. Years after 2110 use 2110. |
+| Clones | Copy the source person's group. No second draw. |
+| Own education at 19 | Grouped people use the by-mother draw. Others use `education_draw_at_19_ssp2.csv`. |
+| Own education at 20–25 | Grouped people use the by-mother upgrades. No matching row falls back to the original file. |
+| Own education at 26–30 | Everyone uses the original upgrade file. |
+| Own education at 31+ | Hold, same as before. |
+
+`MotherGroup` is stored on the person for life. It is not listed in `modelling.risk_factors`, so the results CSV does not average it. Analysis would throw if the key were listed and missing on someone.
+
+Partner text: `MOTHER_EDUCATION_ALGORITHM.md` (Slovenia, 18 Nov 2026).
 
 ---
 

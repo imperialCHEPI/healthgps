@@ -48,6 +48,9 @@ class EducationLifecycleTables {
     void set_lookup(std::unordered_map<std::uint64_t, Stratum> table);
     void set_draw_at_19(std::unordered_map<std::uint64_t, Stratum> table);
     void set_upgrades(std::unordered_map<std::uint64_t, Stratum> table);
+    // MAHIMA: Optional 18 Nov 2026 tables. Used only when mother_group_id is present.
+    void set_draw_at_19_by_mother(std::unordered_map<std::uint64_t, Stratum> table);
+    void set_upgrades_by_mother(std::unordered_map<std::uint64_t, Stratum> table);
 
     bool has_lookup() const noexcept { return !lookup_.empty(); }
     bool has_draw_at_19() const noexcept { return !draw_at_19_.empty(); }
@@ -57,21 +60,30 @@ class EducationLifecycleTables {
     double initialise(unsigned int age, core::Gender gender, Random &rng) const;
 
     /// Part B — yearly step after ageing. `current` may be NaN (missing).
-    double update(unsigned int age, core::Gender gender, int year, double current,
-                  Random &rng) const;
+    /// `mother_group` 0 = missing; 1..3 selects the by-mother table at ages 19–25.
+    double update(unsigned int age, core::Gender gender, int year, double current, Random &rng,
+                  int mother_group = 0) const;
 
     static int gender_code(core::Gender gender);
     static std::uint64_t key_age_gender(int age, int gender) noexcept;
     static std::uint64_t key_year_gender(int year, int gender) noexcept;
     static std::uint64_t key_upgrade(int year, int age, int gender, int from_id) noexcept;
+    static std::uint64_t key_year_gender_mother(int year, int gender, int mother_group) noexcept;
+    static std::uint64_t key_upgrade_mother(int year, int age, int gender, int mother_group,
+                                            int from_id) noexcept;
 
     /// Inverse-CDF draw over a stratum (ids sorted ascending).
     static int draw(const Stratum &stratum, Random &rng);
 
   private:
+    const Stratum *find_draw_at_19(int year, int gender, int mother_group) const;
+    const Stratum *find_upgrade(int year, int age, int gender, int from_id, int mother_group) const;
+
     std::unordered_map<std::uint64_t, Stratum> lookup_;
     std::unordered_map<std::uint64_t, Stratum> draw_at_19_;
     std::unordered_map<std::uint64_t, Stratum> upgrades_;
+    std::unordered_map<std::uint64_t, Stratum> draw_at_19_by_mother_;
+    std::unordered_map<std::uint64_t, Stratum> upgrades_by_mother_;
 };
 
 /// MAHIMA: Person.risk_factors["Education"] helpers.
