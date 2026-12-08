@@ -63,7 +63,7 @@ std::shared_ptr<HealthLiteracyTables> load_pack() {
             coefs.emplace(std::any_cast<std::string>(csv.column("Factor").value(i)),
                           std::any_cast<double>(csv.column("Coefficient").value(i)));
         }
-        tables->set_coefficients(std::move(coefs));
+        tables->set_coefficients(coefs);
     }
     {
         hgps::input::FileInfo info;
@@ -122,7 +122,7 @@ std::shared_ptr<HealthLiteracyTables> load_pack() {
                 std::any_cast<double>(csv.column("prob").value(i)),
                 std::any_cast<double>(csv.column("residual").value(i)));
         }
-        tables->set_residuals(std::move(cells));
+        tables->set_residuals(cells);
     }
     {
         hgps::input::FileInfo info;
@@ -140,7 +140,7 @@ std::shared_ptr<HealthLiteracyTables> load_pack() {
             shifts.emplace(HealthLiteracyTables::shift_key(from_group, to_group),
                            std::any_cast<double>(csv.column("shift").value(i)));
         }
-        tables->set_education_shifts(std::move(shifts));
+        tables->set_education_shifts(shifts);
     }
     return tables;
 }

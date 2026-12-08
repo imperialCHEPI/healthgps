@@ -2304,7 +2304,10 @@ void print_loaded_input_files_once() {
     print_box_row("Loaded input files (stored)");
     print_summary_border();
     for (const auto &[role, filename] : g_loaded_input_files) {
-        print_box_row(role + " : " + filename);
+        std::string row = role;
+        row += " : ";
+        row += filename;
+        print_box_row(row);
     }
     print_summary_border();
     g_loaded_input_files.clear();

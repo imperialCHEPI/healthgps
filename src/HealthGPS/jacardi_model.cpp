@@ -1,9 +1,167 @@
 #include "jacardi_model.h"
 
 #include "HealthGPS.Core/exception.h"
+#include "HealthGPS.Core/string_util.h"
 #include "runtime_context.h"
 
+#include <array>
+#include <cmath>
+#include <fmt/format.h>
+#include <string>
+#include <vector>
+
 namespace hgps {
+namespace {
+
+// MAHIMA: Internal bookkeeping, not a ladder assignment. HlsU is the uniform used to
+// pick the residual. UnemploymentDuration is only meaningful while unemployed.
+// Everything else on risk_factors is shown, so Smoking, PA, BMI and the rest appear
+// in this box the day those models start writing them.
+bool same_factor_name(const std::string &left, const std::string &right) {
+    return core::case_insensitive::equals(left, right);
+}
+
+bool is_hidden_sample_factor(const std::string &name) {
+    // MAHIMA: The map stores these twice if the key was inserted under a different
+    // capitalisation. Match either spelling so HlsU and hlsu both stay off the box.
+    return same_factor_name(name, "HlsU") || same_factor_name(name, "UnemploymentDuration");
+}
+
+std::string format_assigned_value(double value) {
+    if (!std::isfinite(value)) {
+        return "-";
+    }
+    const double rounded = std::round(value);
+    if (std::abs(value - rounded) < 1e-6) {
+        return fmt::format("{}", static_cast<int>(rounded));
+    }
+    return fmt::format("{:.1f}", value);
+}
+
+const char *sex_letter(core::Gender gender) {
+    if (gender == core::Gender::male) {
+        return "M";
+    }
+    if (gender == core::Gender::female) {
+        return "F";
+    }
+    return "?";
+}
+
+// MAHIMA: Ten bands so the box is not four children. Each slot is filled on its own.
+// A person aged 0 must not also count as the 19–29 example: the old else-if chain
+// did that, because a second child failed the "under 19 already taken" test and
+// then matched "under 40".
+constexpr std::array<unsigned int, 10> k_sample_age_from{0U, 10U, 19U, 30U, 40U,
+                                                         50U, 60U, 70U, 80U, 90U};
+constexpr std::array<unsigned int, 10> k_sample_age_to{9U, 18U, 29U, 39U, 49U,
+                                                       59U, 69U, 79U, 89U, 200U};
+
+void print_wrapped_box_line(const std::string &line) {
+    constexpr std::size_t width = 76U;
+    if (line.size() <= width) {
+        fmt::print("| {:<76} |\n", line);
+        return;
+    }
+    std::size_t start = 0U;
+    while (start < line.size()) {
+        std::size_t end = std::min(line.size(), start + width);
+        if (end < line.size()) {
+            const auto break_at = line.rfind(' ', end);
+            if (break_at != std::string::npos && break_at > start) {
+                end = break_at;
+            }
+        }
+        fmt::print("| {:<76} |\n", line.substr(start, end - start));
+        start = end;
+        while (start < line.size() && line[start] == ' ') {
+            ++start;
+        }
+    }
+}
+
+void print_start_assignment_sample(const RuntimeContext &context) {
+    static bool already_printed = false;
+    if (already_printed) {
+        return;
+    }
+    already_printed = true;
+
+    std::array<const Person *, 10> chosen{};
+    for (const auto &person : context.population()) {
+        if (!person.is_active()) {
+            continue;
+        }
+        for (std::size_t band = 0; band < chosen.size(); ++band) {
+            if (chosen[band] != nullptr) {
+                continue;
+            }
+            if (person.age >= k_sample_age_from[band] && person.age <= k_sample_age_to[band]) {
+                chosen[band] = &person;
+            }
+        }
+    }
+
+    std::vector<const Person *> sample;
+    for (const Person *person : chosen) {
+        if (person != nullptr) {
+            sample.push_back(person);
+        }
+    }
+    if (sample.empty()) {
+        return;
+    }
+
+    std::vector<std::string> columns;
+    const std::vector<std::string> preferred{"Education", "Employment", "EmploymentDetailed",
+                                             "MotherGroup", "HLS", "Smoking", "PhysicalActivity",
+                                             "BMI", "MedicationAdherence", "SBP"};
+    auto column_known = [&](const std::string &name) {
+        for (const auto &column : columns) {
+            if (same_factor_name(column, name)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (const auto &name : preferred) {
+        for (const Person *person : sample) {
+            if (person->risk_factors.contains(core::Identifier{name})) {
+                columns.push_back(name);
+                break;
+            }
+        }
+    }
+    for (const Person *person : sample) {
+        for (const auto &item : person->risk_factors) {
+            const std::string &name = item.first.to_string();
+            if (is_hidden_sample_factor(name) || column_known(name)) {
+                continue;
+            }
+            columns.push_back(name);
+        }
+    }
+
+    fmt::print("+{:-<{}}+\n", "", 78);
+    fmt::print("| {:<76} |\n", "Sample people after start-year assignment (printed once)");
+    fmt::print("+{:-<{}}+\n", "", 78);
+    for (const Person *person : sample) {
+        std::string line = fmt::format("age {}  sex {}", person->age, sex_letter(person->gender));
+        for (const auto &column : columns) {
+            const auto it = person->risk_factors.find(core::Identifier{column});
+            const std::string shown =
+                it == person->risk_factors.end() ? "-" : format_assigned_value(it->second);
+            line += "  ";
+            line += column;
+            line += " ";
+            line += shown;
+        }
+        print_wrapped_box_line(line);
+    }
+    fmt::print("+{:-<{}}+\n", "", 78);
+}
+
+} // namespace
 
 JacardiModel::JacardiModel(std::shared_ptr<const EducationLifecycleTables> education,
                            std::shared_ptr<const EmploymentStaticTables> employment,
@@ -110,6 +268,7 @@ void JacardiModel::generate_risk_factors(RuntimeContext &context) {
         apply_hls_first(person, rng);
         apply_start_duration(person, rng);
     }
+    print_start_assignment_sample(context);
 }
 
 void JacardiModel::update_risk_factors(RuntimeContext &context) {

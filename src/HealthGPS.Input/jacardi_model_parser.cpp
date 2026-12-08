@@ -324,7 +324,7 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
             coefs.emplace(std::any_cast<std::string>(csv.column("Factor").value(i)),
                           std::any_cast<double>(csv.column("Coefficient").value(i)));
         }
-        tables->set_coefficients(std::move(coefs));
+        tables->set_coefficients(coefs);
         note_stored_csv("HLS coefficients", node["coefficients"]);
     }
     {
@@ -378,7 +378,7 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
                 std::any_cast<double>(csv.column("prob").value(i)),
                 std::any_cast<double>(csv.column("residual").value(i)));
         }
-        tables->set_residuals(std::move(cells));
+        tables->set_residuals(cells);
         note_stored_csv("HLS residual table", node["residual_table"]);
     }
     {
@@ -394,7 +394,7 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
             shifts.emplace(hgps::HealthLiteracyTables::shift_key(from_group, to_group),
                            std::any_cast<double>(csv.column("shift").value(i)));
         }
-        tables->set_education_shifts(std::move(shifts));
+        tables->set_education_shifts(shifts);
         note_stored_csv("HLS education change", node["education_change"]);
     }
     return tables;
