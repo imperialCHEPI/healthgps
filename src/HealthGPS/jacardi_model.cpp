@@ -3,6 +3,7 @@
 #include "HealthGPS.Core/exception.h"
 #include "runtime_context.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <fmt/format.h>
@@ -59,40 +60,31 @@ std::string sample_cell(const Person &person, const SampleColumn &column) {
     return fmt::format("{:>{}}", shown, column.width);
 }
 
-void print_start_assignment_sample(const RuntimeContext &context) {
-    static bool already_printed = false;
-    if (already_printed) {
-        return;
-    }
-    already_printed = true;
-
+std::vector<const Person *> pick_sample_people(const RuntimeContext &context) {
     std::array<const Person *, 10> chosen{};
     for (const auto &person : context.population()) {
         if (!person.is_active()) {
             continue;
         }
         for (std::size_t band = 0; band < chosen.size(); ++band) {
-            if (chosen[band] != nullptr) {
-                continue;
-            }
-            if (person.age >= k_sample_age_from[band] && person.age <= k_sample_age_to[band]) {
+            if (chosen[band] == nullptr && person.age >= k_sample_age_from[band] &&
+                person.age <= k_sample_age_to[band]) {
                 chosen[band] = &person;
             }
         }
     }
-
     std::vector<const Person *> sample;
     for (const Person *person : chosen) {
         if (person != nullptr) {
             sample.push_back(person);
         }
     }
-    if (sample.empty()) {
-        return;
-    }
+    return sample;
+}
 
-    // MAHIMA: Short headers so one person is one line. Extra ladder factors are added
-    // only when somebody in the sample already has that value stored.
+std::vector<SampleColumn> columns_present(const std::vector<const Person *> &sample) {
+    // MAHIMA: Short headers so one person is one line. A column is added only when
+    // somebody in the sample already has that value stored.
     const std::array<SampleColumn, 10> catalogue{{
         {"Edu", "Education", 4},
         {"Emp", "Employment", 4},
@@ -107,42 +99,60 @@ void print_start_assignment_sample(const RuntimeContext &context) {
     }};
     std::vector<SampleColumn> columns;
     for (const auto &candidate : catalogue) {
-        for (const Person *person : sample) {
-            if (person->risk_factors.contains(core::Identifier{candidate.factor})) {
-                columns.push_back(candidate);
-                break;
-            }
+        const bool present = std::ranges::any_of(sample, [&](const Person *person) {
+            return person->risk_factors.contains(core::Identifier{candidate.factor});
+        });
+        if (present) {
+            columns.push_back(candidate);
         }
     }
+    return columns;
+}
 
+void append_box_row(std::string &box, std::size_t width, const std::string &text) {
+    box += "| ";
+    box += text;
+    if (text.size() < width) {
+        box.append(width - text.size(), ' ');
+    }
+    box += " |\n";
+}
+
+std::string person_sample_line(const Person &person, const std::vector<SampleColumn> &columns) {
+    std::string line = fmt::format("{:>3} {:>3}", person.age, sex_letter(person.gender));
+    for (const auto &column : columns) {
+        line += " ";
+        line += sample_cell(person, column);
+    }
+    return line;
+}
+
+void print_start_assignment_sample(const RuntimeContext &context) {
+    static bool already_printed = false;
+    if (already_printed) {
+        return;
+    }
+    already_printed = true;
+
+    const auto sample = pick_sample_people(context);
+    if (sample.empty()) {
+        return;
+    }
+    const auto columns = columns_present(sample);
     std::string header = fmt::format("{:>3} {:>3}", "Age", "Sex");
     for (const auto &column : columns) {
         header += " ";
         header += fmt::format("{:>{}}", column.header, column.width);
     }
     const std::size_t width = std::max<std::size_t>(header.size(), 62U);
-    std::string box;
     const auto border = "+" + std::string(width + 2U, '-') + "+\n";
-    const auto row = [&](const std::string &text) {
-        box += "| ";
-        box += text;
-        if (text.size() < width) {
-            box.append(width - text.size(), ' ');
-        }
-        box += " |\n";
-    };
+    std::string box = border;
+    append_box_row(box, width, "Sample after start-year assignment (once)");
+    append_box_row(box, width, "Edu id  Emp 1-4  Det 1-6  MG mother group  HLS 0-100");
     box += border;
-    row("Sample after start-year assignment (once)");
-    row("Edu id  Emp 1-4  Det 1-6  MG mother group  HLS 0-100");
-    box += border;
-    row(header);
+    append_box_row(box, width, header);
     for (const Person *person : sample) {
-        std::string line = fmt::format("{:>3} {:>3}", person->age, sex_letter(person->gender));
-        for (const auto &column : columns) {
-            line += " ";
-            line += sample_cell(*person, column);
-        }
-        row(line);
+        append_box_row(box, width, person_sample_line(*person, columns));
     }
     box += border;
     // MAHIMA: One write, so the runner's other log lines cannot split the table.
