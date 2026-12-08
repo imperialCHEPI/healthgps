@@ -1,7 +1,6 @@
 #include "jacardi_model.h"
 
 #include "HealthGPS.Core/exception.h"
-#include "HealthGPS.Core/string_util.h"
 #include "runtime_context.h"
 
 #include <array>
@@ -17,16 +16,6 @@ namespace {
 // pick the residual. UnemploymentDuration is only meaningful while unemployed.
 // Everything else on risk_factors is shown, so Smoking, PA, BMI and the rest appear
 // in this box the day those models start writing them.
-bool same_factor_name(const std::string &left, const std::string &right) {
-    return core::case_insensitive::equals(left, right);
-}
-
-bool is_hidden_sample_factor(const std::string &name) {
-    // MAHIMA: The map stores these twice if the key was inserted under a different
-    // capitalisation. Match either spelling so HlsU and hlsu both stay off the box.
-    return same_factor_name(name, "HlsU") || same_factor_name(name, "UnemploymentDuration");
-}
-
 std::string format_assigned_value(double value) {
     if (!std::isfinite(value)) {
         return "-";
@@ -57,27 +46,17 @@ constexpr std::array<unsigned int, 10> k_sample_age_from{0U,  10U, 19U, 30U, 40U
 constexpr std::array<unsigned int, 10> k_sample_age_to{9U,  18U, 29U, 39U, 49U,
                                                        59U, 69U, 79U, 89U, 200U};
 
-void print_wrapped_box_line(const std::string &line) {
-    constexpr std::size_t width = 76U;
-    if (line.size() <= width) {
-        fmt::print("| {:<76} |\n", line);
-        return;
-    }
-    std::size_t start = 0U;
-    while (start < line.size()) {
-        std::size_t end = std::min(line.size(), start + width);
-        if (end < line.size()) {
-            const auto break_at = line.rfind(' ', end);
-            if (break_at != std::string::npos && break_at > start) {
-                end = break_at;
-            }
-        }
-        fmt::print("| {:<76} |\n", line.substr(start, end - start));
-        start = end;
-        while (start < line.size() && line[start] == ' ') {
-            ++start;
-        }
-    }
+struct SampleColumn {
+    const char *header;
+    const char *factor;
+    int width;
+};
+
+std::string sample_cell(const Person &person, const SampleColumn &column) {
+    const auto it = person.risk_factors.find(core::Identifier{column.factor});
+    const std::string shown =
+        it == person.risk_factors.end() ? "-" : format_assigned_value(it->second);
+    return fmt::format("{:>{}}", shown, column.width);
 }
 
 void print_start_assignment_sample(const RuntimeContext &context) {
@@ -112,53 +91,62 @@ void print_start_assignment_sample(const RuntimeContext &context) {
         return;
     }
 
-    std::vector<std::string> columns;
-    const std::vector<std::string> preferred{
-        "Education",        "Employment", "EmploymentDetailed",  "MotherGroup", "HLS", "Smoking",
-        "PhysicalActivity", "BMI",        "MedicationAdherence", "SBP"};
-    auto column_known = [&](const std::string &name) {
-        for (const auto &column : columns) {
-            if (same_factor_name(column, name)) {
-                return true;
-            }
-        }
-        return false;
-    };
-    for (const auto &name : preferred) {
+    // MAHIMA: Short headers so one person is one line. Extra ladder factors are added
+    // only when somebody in the sample already has that value stored.
+    const std::array<SampleColumn, 10> catalogue{{
+        {"Edu", "Education", 4},
+        {"Emp", "Employment", 4},
+        {"Det", "EmploymentDetailed", 4},
+        {"MG", "MotherGroup", 3},
+        {"HLS", "HLS", 6},
+        {"Smk", "Smoking", 4},
+        {"PA", "PhysicalActivity", 5},
+        {"BMI", "BMI", 5},
+        {"Med", "MedicationAdherence", 4},
+        {"SBP", "SBP", 6},
+    }};
+    std::vector<SampleColumn> columns;
+    for (const auto &candidate : catalogue) {
         for (const Person *person : sample) {
-            if (person->risk_factors.contains(core::Identifier{name})) {
-                columns.push_back(name);
+            if (person->risk_factors.contains(core::Identifier{candidate.factor})) {
+                columns.push_back(candidate);
                 break;
             }
         }
     }
-    for (const Person *person : sample) {
-        for (const auto &item : person->risk_factors) {
-            const std::string &name = item.first.to_string();
-            if (is_hidden_sample_factor(name) || column_known(name)) {
-                continue;
-            }
-            columns.push_back(name);
-        }
-    }
 
-    fmt::print("+{:-<{}}+\n", "", 78);
-    fmt::print("| {:<76} |\n", "Sample people after start-year assignment (printed once)");
-    fmt::print("+{:-<{}}+\n", "", 78);
-    for (const Person *person : sample) {
-        std::string line = fmt::format("age {}  sex {}", person->age, sex_letter(person->gender));
-        for (const auto &column : columns) {
-            const auto it = person->risk_factors.find(core::Identifier{column});
-            const std::string shown =
-                it == person->risk_factors.end() ? "-" : format_assigned_value(it->second);
-            line += "  ";
-            line += column;
-            line += " ";
-            line += shown;
-        }
-        print_wrapped_box_line(line);
+    std::string header = fmt::format("{:>3} {:>3}", "Age", "Sex");
+    for (const auto &column : columns) {
+        header += " ";
+        header += fmt::format("{:>{}}", column.header, column.width);
     }
-    fmt::print("+{:-<{}}+\n", "", 78);
+    const std::size_t width = std::max<std::size_t>(header.size(), 62U);
+    std::string box;
+    const auto border = "+" + std::string(width + 2U, '-') + "+\n";
+    const auto row = [&](const std::string &text) {
+        box += "| ";
+        box += text;
+        if (text.size() < width) {
+            box.append(width - text.size(), ' ');
+        }
+        box += " |\n";
+    };
+    box += border;
+    row("Sample after start-year assignment (once)");
+    row("Edu id  Emp 1-4  Det 1-6  MG mother group  HLS 0-100");
+    box += border;
+    row(header);
+    for (const Person *person : sample) {
+        std::string line = fmt::format("{:>3} {:>3}", person->age, sex_letter(person->gender));
+        for (const auto &column : columns) {
+            line += " ";
+            line += sample_cell(*person, column);
+        }
+        row(line);
+    }
+    box += border;
+    // MAHIMA: One write, so the runner's other log lines cannot split the table.
+    fmt::print("{}", box);
 }
 
 } // namespace

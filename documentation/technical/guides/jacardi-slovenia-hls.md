@@ -130,7 +130,7 @@ The static model does not draw employment or HLS on a later year. The update mod
 | `jacardi_model_update.*` | First draw at 19, or the group shift, after Part B |
 | `jacardi_model_parser.cpp` | Loads the five slots when `HLS.age_part` is present. The file header lists every Slovenia CSV and the lookup cost after load. `model_parser.cpp` only calls this loader. |
 | `demographic.cpp` | HLS assignment box when `HLS` is in `risk_factors` or the Jacardi tables are loaded. Absent otherwise. |
-| `jacardi_model.cpp` | After the start-year assignment, one box with up to ten people, one from each age band (0–9, 10–18, 19–29, 30–39, 40–49, 50–59, 60–69, 70–79, 80–89, 90+). Each factor is printed once. `HlsU` and unemployment duration stay hidden. Smoking, PA, BMI and the rest appear when those models write them. Printed once. |
+| `jacardi_model.cpp` | After the start-year assignment, one aligned table, printed in a single write. Up to ten people, one from each age band (0–9 through 90+). Columns are Age, Sex, Edu, Emp, Det, MG, HLS, and Smk, PA, BMI, Med, SBP when those values exist. `HlsU` and unemployment duration are not columns. |
 
 The same file loads education and static employment. `load_risk_model_definition` dispatches `jacardimodel` and `jacardimodelupdate` and does not read the CSVs. The split and every lookup cost are in [Where the CSV loaders live](jacardi-slovenia-education.md#6-where-the-csv-loaders-live).
 
