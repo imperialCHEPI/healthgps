@@ -127,6 +127,8 @@ I load Slovenia education, static employment, and HLS in `src/HealthGPS.Input/ja
 
 Both functions are defined in `jacardi_model_parser.cpp`. The next model family gets its own `.cpp`. I call that file from `load_risk_model_definition`. I do not add its loaders to `model_parser.cpp`.
 
+After every model definition is stored, `register_risk_factor_model_definitions` prints one box of the CSV names that were actually stored, then the line `FINISHED ALL THE LOADING REQUIRED CUTIEPIE :)`. A file is added to that box only after its rows are in the table. The box is printed once per registration, not inside the person loop. If a required CSV fails to load, the line is not printed, because registration throws before it.
+
 ```mermaid
 flowchart TD
   Dispatch["model_parser.cpp dispatch"]

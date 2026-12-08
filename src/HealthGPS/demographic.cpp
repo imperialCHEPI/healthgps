@@ -118,12 +118,9 @@ std::vector<std::string> extract_ethnicity_names(
 // There is no project_requirements flag for HLS. "HLS" in modelling.risk_factors
 // is the signal that this run intends to assign it.
 bool mapping_lists_factor(const hgps::HierarchicalMapping &mapping, std::string_view factor_name) {
-    for (const auto &entry : mapping.entries()) {
-        if (hgps::core::case_insensitive::equals(entry.name(), factor_name)) {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(mapping.entries(), [&](const auto &entry) {
+        return hgps::core::case_insensitive::equals(entry.name(), factor_name);
+    });
 }
 
 // MAHIMA: The repository holds the base definition. Only JacardiModel and

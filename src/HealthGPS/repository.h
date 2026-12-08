@@ -47,7 +47,7 @@ class Repository {
     /// @param model_type Static or Dynamic
     /// @return The definition, or nullptr when that slot is empty
     virtual const RiskFactorModelDefinition *
-    find_risk_factor_model_definition(const RiskFactorModelType &) const {
+    find_risk_factor_model_definition(const RiskFactorModelType & /*model_type*/) const {
         return nullptr;
     }
 

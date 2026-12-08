@@ -68,6 +68,14 @@ namespace {
 
 using EducationStratum = hgps::EducationLifecycleTables::Stratum;
 
+// MAHIMA: Record a CSV only after its rows are stored in a table. The name is the
+// JSON "name" field. The box is printed once, at the end of registration, not here.
+void note_stored_csv(const char *role, const nlohmann::json &slot) {
+    if (slot.contains("name") && slot["name"].is_string()) {
+        record_loaded_input_file(role, slot["name"].get<std::string>());
+    }
+}
+
 // MAHIMA: One stratum is a list of ids and probabilities that already sum to about 1.
 // Sorting by id makes the inverse-CDF draw walk them in a fixed order. The sort is
 // O(k log k) at load, and k is 7 education ids, so it does not show up in the run.
@@ -198,6 +206,8 @@ load_employment_static_tables(const nlohmann::json &employment_node,
     auto tables = std::make_shared<hgps::EmploymentStaticTables>();
     tables->set_coefficients(std::move(by_category));
     tables->set_recode(recode);
+    note_stored_csv("Employment coefficients", employment_node["coefficients"]);
+    note_stored_csv("Employment recode", employment_node["recode"]);
     return tables;
 }
 
@@ -216,6 +226,7 @@ load_optional_education_static(const nlohmann::json &opt, const std::filesystem:
     }
     auto tables = std::make_shared<hgps::EducationLifecycleTables>();
     tables->set_lookup(load_education_lookup_table(opt["Education"]["lookup"], root_path));
+    note_stored_csv("Education lookup", opt["Education"]["lookup"]);
     return tables;
 }
 
@@ -234,11 +245,14 @@ load_optional_education_update(const nlohmann::json &opt, const std::filesystem:
     auto tables = std::make_shared<hgps::EducationLifecycleTables>();
     if (opt["Education"].contains("lookup")) {
         tables->set_lookup(load_education_lookup_table(opt["Education"]["lookup"], root_path));
+        note_stored_csv("Education lookup", opt["Education"]["lookup"]);
     }
     tables->set_draw_at_19(
         load_education_draw_at_19_table(opt["Education"]["draw_at_19"], root_path));
+    note_stored_csv("Education draw at 19", opt["Education"]["draw_at_19"]);
     tables->set_upgrades(
         load_education_upgrade_table(opt["Education"]["upgrade_transitions"], root_path));
+    note_stored_csv("Education upgrades", opt["Education"]["upgrade_transitions"]);
     return tables;
 }
 
@@ -311,6 +325,7 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
                           std::any_cast<double>(csv.column("Coefficient").value(i)));
         }
         tables->set_coefficients(std::move(coefs));
+        note_stored_csv("HLS coefficients", node["coefficients"]);
     }
     {
         // hl_age_part.csv — one AgePart per age 19–90. Stored at index = age.
@@ -328,6 +343,7 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
             present[static_cast<std::size_t>(age)] = true;
         }
         tables->set_age_part(age_part, present);
+        note_stored_csv("HLS age part", node["age_part"]);
     }
     {
         // hl_education_map.csv — education id 1–7 to flags and residual group.
@@ -346,6 +362,7 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
                 std::any_cast<std::string>(csv.column("residual_education_group").value(i)));
         }
         tables->set_education_map(education);
+        note_stored_csv("HLS education map", node["education_map"]);
     }
     {
         // hl_residual_table.csv — age band × education group × probability.
@@ -362,6 +379,7 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
                 std::any_cast<double>(csv.column("residual").value(i)));
         }
         tables->set_residuals(std::move(cells));
+        note_stored_csv("HLS residual table", node["residual_table"]);
     }
     {
         // hl_education_change.csv — one shift per rise of education group.
@@ -377,6 +395,7 @@ load_optional_health_literacy(const nlohmann::json &opt, const std::filesystem::
                            std::any_cast<double>(csv.column("shift").value(i)));
         }
         tables->set_education_shifts(std::move(shifts));
+        note_stored_csv("HLS education change", node["education_change"]);
     }
     return tables;
 }
@@ -563,13 +582,19 @@ load_optional_employment_yearly(const nlohmann::json &opt, const std::filesystem
         // anchors, and the coefficient file last. A yearly JSON that omitted the pension
         // file is rejected above, so this order is what makes SCORE legal to call.
         tables->set_pension(load_yearly_pension(node["statutory_retirement"], root_path));
+        note_stored_csv("Employment statutory retirement", node["statutory_retirement"]);
         tables->set_education_map(load_yearly_education_map(node["education_map"], root_path));
+        note_stored_csv("Employment education map", node["education_map"]);
         tables->set_knots(load_yearly_knots(node["yearly_knots"], root_path));
+        note_stored_csv("Employment yearly knots", node["yearly_knots"]);
         tables->set_anchors(load_yearly_anchors(node["yearly_anchors"], root_path));
+        note_stored_csv("Employment yearly anchors", node["yearly_anchors"]);
         tables->set_coefficients(load_yearly_coefficients(node["yearly_coefficients"], root_path));
+        note_stored_csv("Employment yearly coefficients", node["yearly_coefficients"]);
     }
     if (wants_duration) {
         tables->set_duration_shares(load_yearly_duration(node["start_duration_shares"], root_path));
+        note_stored_csv("Employment start duration", node["start_duration_shares"]);
     }
     return tables;
 }
@@ -666,6 +691,7 @@ load_optional_mother_start(const nlohmann::json &opt, const std::filesystem::pat
     }
     auto tables = std::make_shared<hgps::MotherGroupTables>();
     tables->set_start(load_mother_start_table(opt["MotherGroup"]["start"], root_path));
+    note_stored_csv("Mother group start", opt["MotherGroup"]["start"]);
     return tables;
 }
 
@@ -676,6 +702,7 @@ load_optional_mother_newborn(const nlohmann::json &opt, const std::filesystem::p
     }
     auto tables = std::make_shared<hgps::MotherGroupTables>();
     tables->set_newborn(load_mother_newborn_table(opt["MotherGroup"]["newborn"], root_path));
+    note_stored_csv("Mother group newborn", opt["MotherGroup"]["newborn"]);
     return tables;
 }
 
@@ -694,10 +721,12 @@ void attach_mother_education(hgps::EducationLifecycleTables &education, const nl
     if (mother.contains("draw_at_19_by_mother")) {
         education.set_draw_at_19_by_mother(
             load_draw_at_19_by_mother(mother["draw_at_19_by_mother"], root_path));
+        note_stored_csv("Education draw at 19 by mother", mother["draw_at_19_by_mother"]);
     }
     if (mother.contains("upgrade_transitions_by_mother")) {
         education.set_upgrades_by_mother(
             load_upgrades_by_mother(mother["upgrade_transitions_by_mother"], root_path));
+        note_stored_csv("Education upgrades by mother", mother["upgrade_transitions_by_mother"]);
     }
 }
 

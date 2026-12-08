@@ -36,7 +36,8 @@ int residual_slot(double probability) {
 
 } // namespace
 
-void HealthLiteracyTables::set_coefficients(std::unordered_map<std::string, double> coefficients) {
+void HealthLiteracyTables::set_coefficients(
+    const std::unordered_map<std::string, double> &coefficients) {
     // MAHIMA: Ten names, read once. After this the score is ten multiplies and adds.
     coefs_.intercept = require_coef(coefficients, "Intercept");
     coefs_.age_part = require_coef(coefficients, "AgePart");
@@ -62,7 +63,7 @@ void HealthLiteracyTables::set_education_map(std::array<EducationRow, 8> educati
 }
 
 void HealthLiteracyTables::set_residuals(
-    std::unordered_map<int, std::vector<std::pair<double, double>>> cells) {
+    const std::unordered_map<int, std::vector<std::pair<double, double>>> &cells) {
     residual_filled_ = {};
     for (const auto &[key, points] : cells) {
         const int band = key >> 4;
@@ -78,7 +79,7 @@ void HealthLiteracyTables::set_residuals(
     }
 }
 
-void HealthLiteracyTables::set_education_shifts(std::unordered_map<int, double> shifts) {
+void HealthLiteracyTables::set_education_shifts(const std::unordered_map<int, double> &shifts) {
     shift_filled_ = {};
     for (const auto &[key, value] : shifts) {
         const int from_group = key >> 4;

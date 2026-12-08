@@ -2274,7 +2274,40 @@ void register_risk_factor_model_definitions(hgps::CachedRepository &repository,
         g_pending_static_linear_summary.reset();
     }
 
+    // MAHIMA: One box for the whole registration, after every model definition is stored.
+    // Jacardi records its CSVs while jacardi_model_parser.cpp fills the tables. Printing
+    // here, not inside the person loop, keeps the cost to one pass over a short list.
+    print_loaded_input_files_once();
     fmt::print(fmt::fg(fmt::color::cyan), "\nFINISHED ALL THE LOADING REQUIRED CUTIEPIE :)\n");
+}
+
+namespace {
+
+std::vector<std::pair<std::string, std::string>> g_loaded_input_files;
+
+} // namespace
+
+void record_loaded_input_file(std::string role, std::string filename) {
+    for (const auto &existing : g_loaded_input_files) {
+        if (existing.first == role && existing.second == filename) {
+            return;
+        }
+    }
+    g_loaded_input_files.emplace_back(std::move(role), std::move(filename));
+}
+
+void print_loaded_input_files_once() {
+    if (g_loaded_input_files.empty()) {
+        return;
+    }
+    print_summary_border();
+    print_box_row("Loaded input files (stored)");
+    print_summary_border();
+    for (const auto &[role, filename] : g_loaded_input_files) {
+        print_box_row(role + " : " + filename);
+    }
+    print_summary_border();
+    g_loaded_input_files.clear();
 }
 
 } // namespace hgps::input
