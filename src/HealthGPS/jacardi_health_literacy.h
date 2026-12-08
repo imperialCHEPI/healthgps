@@ -45,8 +45,8 @@ class HealthLiteracyTables {
     void set_age_part(std::array<double, age_cap + 1> age_part,
                       std::array<bool, age_cap + 1> present);
     void set_education_map(std::array<EducationRow, 8> education_map);
-    void set_residuals(
-        const std::unordered_map<int, std::vector<std::pair<double, double>>> &cells);
+    void
+    set_residuals(const std::unordered_map<int, std::vector<std::pair<double, double>>> &cells);
     void set_education_shifts(const std::unordered_map<int, double> &shifts);
 
     bool ready() const noexcept { return ready_; }

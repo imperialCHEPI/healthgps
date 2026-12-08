@@ -86,7 +86,8 @@ nlohmann::json load_json(const std::filesystem::path &filepath);
 void register_risk_factor_model_definitions(hgps::CachedRepository &repository,
                                             const Configuration &config);
 
-/// @brief Remember one CSV that was stored into a model table. Printed once at the end of registration.
+/// @brief Remember one CSV that was stored into a model table. Printed once at the end of
+/// registration.
 void record_loaded_input_file(std::string role, std::string filename);
 
 /// @brief Print the remembered CSV list once. Clears the list. No-op when nothing was stored.
