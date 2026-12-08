@@ -45,6 +45,16 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
 
     std::unique_ptr<RiskFactorModel> create_model() const override;
 
+    /// MAHIMA: True when the five hl_*.csv slots were loaded and the coefficient
+    /// table is ready. The demographic console uses this as a second switch for
+    /// the HLS assignment box: modelling.risk_factors naming HLS is the usual
+    /// signal, and this covers a pack that loaded the tables without that name.
+    /// Education and employment have a project_requirements flag. HLS does not,
+    /// so this query is how the box learns the tables exist without a new JSON key.
+    bool has_health_literacy() const noexcept {
+        return health_literacy_ && health_literacy_->ready();
+    }
+
   private:
     std::shared_ptr<EducationLifecycleTables> education_;
     std::shared_ptr<EmploymentStaticTables> employment_;

@@ -1,4 +1,6 @@
 #include "demographic.h"
+#include "jacardi_model.h"
+#include "jacardi_model_update.h"
 #include "HealthGPS.Core/string_util.h"
 #include "HealthGPS.Core/thread_util.h"
 #include "converter.h"
@@ -14,6 +16,7 @@
 #include <limits>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <oneapi/tbb/parallel_for_each.h>
@@ -110,6 +113,49 @@ std::vector<std::string> extract_ethnicity_names(
     return names;
 }
 
+// MAHIMA: Same name match Education already uses on the mapping (case-insensitive).
+// The factor list is short (a dozen names), so one pass is the whole check.
+// There is no project_requirements flag for HLS. "HLS" in modelling.risk_factors
+// is the signal that this run intends to assign it.
+bool mapping_lists_factor(const hgps::HierarchicalMapping &mapping, std::string_view factor_name) {
+    for (const auto &entry : mapping.entries()) {
+        if (hgps::core::case_insensitive::equals(entry.name(), factor_name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// MAHIMA: The repository holds the base definition. Only JacardiModel and
+// JacardiModelUpdate carry health-literacy tables. A linear or Kevin Hall
+// definition fails the cast, which is how France and FINCH stay free of an
+// HLS line even when a model is registered. A null slot (no model loaded) is
+// the same answer: this definition does not assign HLS.
+bool definition_assigns_hls(const hgps::RiskFactorModelDefinition *definition) {
+    if (definition == nullptr) {
+        return false;
+    }
+    if (const auto *init_model = dynamic_cast<const hgps::JacardiModelDefinition *>(definition)) {
+        return init_model->has_health_literacy();
+    }
+    if (const auto *update_model =
+            dynamic_cast<const hgps::JacardiModelUpdateDefinition *>(definition)) {
+        return update_model->has_health_literacy();
+    }
+    return false;
+}
+
+// MAHIMA: Either Jacardi slot is enough. Tables are loaded when the JSON has
+// the five hl_*.csv files (HLS.age_part and the rest). The demographic module
+// is built after those definitions are registered in a real run, and before
+// any person is scored. This is only a yes/no for the console box.
+bool repository_has_health_literacy_tables(const hgps::Repository &repository) {
+    return definition_assigns_hls(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Static)) ||
+           definition_assigns_hls(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
+}
+
 struct DemographicModuleLoadSummary {
     std::string country;
     bool region_required{false};
@@ -125,6 +171,10 @@ struct DemographicModuleLoadSummary {
     bool education_in_mapping{false};
     bool employment_required{false};
     bool employment_in_mapping{false};
+    // MAHIMA: HLS is also assigned by JacardiModel / JacardiModelUpdate, after education
+    // and employment. True only when the run will assign it. False leaves the box out
+    // entirely so a France or FINCH log does not grow an HLS line.
+    bool hls_enabled{false};
 };
 
 void print_demographic_module_load_summary(const DemographicModuleLoadSummary &summary) {
@@ -181,6 +231,20 @@ void print_demographic_module_load_summary(const DemographicModuleLoadSummary &s
             "  Status             : enabled (lifecycle via JacardiModel / JacardiModelUpdate)");
     }
 
+    // MAHIMA: Print the HLS box only when this run will assign it. Education and
+    // employment always print, including a disabled line, because they have a
+    // project_requirements flag. HLS has no such flag. Showing "disabled" here
+    // would add a fake HLS line to France and FINCH. When the box is on, the
+    // wording matches those two: the lifecycle is JacardiModel (start year, people
+    // already 19+) and JacardiModelUpdate (the year someone turns 19, and any
+    // later education-group upgrade). The score is drawn once, after education
+    // and employment are set, then kept. Ageing and a job change do not redraw it.
+    if (summary.hls_enabled) {
+        print_demographic_box_section("HLS assignment");
+        print_demographic_box_row(
+            "  Status             : enabled (lifecycle via JacardiModel / JacardiModelUpdate)");
+    }
+
     print_demographic_border();
     std::fflush(stdout);
 }
@@ -197,6 +261,8 @@ struct DemographicPopulationInitSummary {
     size_t ethnicity_prevalence_ages{0};
     bool education_enabled{false};
     bool employment_enabled{false};
+    // MAHIMA: Same decision as the module-load box. Not a second policy.
+    bool hls_enabled{false};
 };
 
 void print_demographic_population_init_summary(const DemographicPopulationInitSummary &summary) {
@@ -237,6 +303,16 @@ void print_demographic_population_init_summary(const DemographicPopulationInitSu
         summary.employment_enabled
             ? "  Employment         : enabled (via Jacardi risk-factor models)"
             : "  Employment         : disabled");
+
+    // MAHIMA: Second copy of the HLS box, on the population-init summary, and only
+    // when assignment is on. The colon lines up with Education and Employment.
+    // Still informational: this module does not draw the score. Jacardi draws it
+    // after education and employment, once at age 19 or older, then keeps it
+    // except when the education group rises.
+    if (summary.hls_enabled) {
+        print_demographic_box_row(
+            "  HLS                : enabled (via Jacardi risk-factor models)");
+    }
 
     print_demographic_border();
     std::fflush(stdout);
@@ -371,6 +447,10 @@ void DemographicModule::initialise_population(RuntimeContext &context) {
     init_summary.ethnicity_prevalence_ages = ethnicity_prevalence_.size();
     init_summary.education_enabled = demographics_req.education;
     init_summary.employment_enabled = demographics_req.employment;
+    // MAHIMA: HLS is not in project_requirements. The builder stored whether the
+    // risk-factor list names HLS or the Jacardi tables were loaded. That is the
+    // same bit the module-load box used, so the two summaries cannot disagree.
+    init_summary.hls_enabled = hls_assignment_enabled_;
     print_demographic_population_init_summary(init_summary);
     for (auto entry_count = 1; auto &entry : age_gender_dist) {
         auto num_males = static_cast<int>(std::round(pop_size * entry.second.males));
@@ -876,6 +956,10 @@ void DemographicModule::set_region_prevalence(
     region_prevalence_ = region_data;
 }
 
+void DemographicModule::set_hls_assignment_enabled(bool enabled) noexcept {
+    hls_assignment_enabled_ = enabled;
+}
+
 void DemographicModule::set_ethnicity_prevalence(
     const std::map<core::Identifier,
                    std::map<core::Gender, std::map<std::string, std::map<std::string, double>>>>
@@ -930,6 +1014,20 @@ std::unique_ptr<DemographicModule> build_population_module(Repository &repositor
     }
     load_summary.education_in_mapping = has_education;
     load_summary.employment_in_mapping = has_employment && has_employment_detailed;
+    // MAHIMA: Two ways to turn the HLS box on, and neither is a new JSON flag.
+    // 1. modelling.risk_factors contains a factor named HLS (case-insensitive,
+    //    the same match used for Education just above). Slovenia lists it.
+    // 2. A Jacardi definition already on the repository has health-literacy
+    //    tables (the five hl_*.csv slots). Either one means this run assigns HLS.
+    // Both false: leave the box out. France and FINCH hit that path.
+    // The score itself is not drawn here. JacardiModel draws it in the start
+    // year after education and employment, for people already 19+. JacardiModelUpdate
+    // draws it the year someone turns 19, again after that year's education and
+    // employment, then keeps the score except for an education-group upgrade.
+    const bool hls_enabled = mapping_lists_factor(config.risk_mapping(), "HLS") ||
+                             repository_has_health_literacy_tables(repository);
+    load_summary.hls_enabled = hls_enabled;
+    demographic_module->set_hls_assignment_enabled(hls_enabled);
 
     const auto &region_data = repository.get_region_prevalence();
     if (!region_data.empty()) {

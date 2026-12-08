@@ -30,7 +30,7 @@ void JacardiModelUpdate::generate_risk_factors(RuntimeContext & /*context*/) {
     // MAHIMA: Start-year assignment is owned by JacardiModel (static slot). No-op here.
 }
 
-void JacardiModelUpdate::apply_hls(Person &person, int education_before, Random &rng) const {
+void JacardiModelUpdate::apply_hls(Person &person, int group_before, Random &rng) const {
     if (!health_literacy_ || !health_literacy_->ready()) {
         return;
     }
@@ -54,10 +54,12 @@ void JacardiModelUpdate::apply_hls(Person &person, int education_before, Random 
     }
     const int education_now = static_cast<int>(get_person_education(person));
     const int group_now = health_literacy_->education_group(education_now);
-    // MAHIMA: group 0 is basic, a real group. Only -1 means "no education last year".
-    if (education_before >= 0 && group_now > education_before) {
+    // MAHIMA: group_before is the education GROUP, not the education id.
+    // 0 is basic (a real group), 1 is upper secondary, 2 is tertiary.
+    // Only -1 means there was no education id before this year.
+    if (group_before >= 0 && group_now > group_before) {
         set_person_hls(person, health_literacy_->apply_group_upgrade(get_person_hls(person),
-                                                                     education_before, group_now));
+                                                                     group_before, group_now));
     }
 }
 

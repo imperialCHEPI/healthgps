@@ -91,9 +91,9 @@ void JacardiModel::update_risk_factors(RuntimeContext &context) {
         if (education_ && education_->has_lookup() && !person_has_education(person)) {
             apply_education_part_a(person, rng);
         }
-        if (employment_ && employment_->has_coefficients() && !person_has_employment(person)) {
-            apply_employment_part_a(person, rng);
-        }
+        // MAHIMA: Do not draw employment or HLS here. JacardiModelUpdate runs next and
+        // replaces age-19 education with the year×gender draw. Employment and HLS must
+        // see that education, not the lookup value this fill would have used.
     }
 }
 

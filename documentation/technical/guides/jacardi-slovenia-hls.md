@@ -21,6 +21,24 @@ flowchart LR
   Edu --> Emp --> Hls --> Later
 ```
 
+The console prints an HLS assignment box in the same demographic summary as education and employment, and only when this run will assign HLS. There is no `project_requirements` flag for it. The box is on when `modelling.risk_factors` contains a factor named `HLS` (the same case-insensitive name match Education uses), or when the loaded Jacardi model has the health-literacy tables. France and FINCH runs that do neither do not get the line.
+
+```mermaid
+flowchart LR
+  List["risk_factors has HLS"]
+  Tables["hl tables on the Jacardi model"]
+  Box["HLS assignment box"]
+  List --> Box
+  Tables --> Box
+```
+
+| Console | Line when the box is on |
+| ------- | ------------------------ |
+| Module load | `HLS assignment` / `enabled (lifecycle via JacardiModel / JacardiModelUpdate)` |
+| Population init | `HLS : enabled (via Jacardi risk-factor models)` |
+
+The score is still assigned after education and employment: once at age 19 or older, then kept, except an education-group upgrade. See [Slovenia education](jacardi-slovenia-education.md) for the education box that this one sits under.
+
 ## 2. Files the engine loads
 
 All five live in `Jacardi_Slovenia` and are named by both `jacardi_model.json` and `jacardi_model_update.json`. There is no second yearly coefficient file.
@@ -83,21 +101,44 @@ flowchart TD
 
 Ageing, a job change, and moving into another residual age band do nothing. A step inside a group (id 1 to 2, or 4 to 6) adds nothing. The three shifts are basic to upper secondary, basic to tertiary, and upper secondary to tertiary. In Slovenia an education upgrade can happen through age 30.
 
-## 5. Code and tests
+## 5. Speed
+
+The score is built once per person. Every later year only compares the education group before and after the education update. If the group did not rise, the function returns. It does not recompute the age curve, the job dummies, or the residual.
+
+The ten coefficients are copied into plain numbers when the CSV is loaded. A first draw is then a handful of multiplies and adds, plus one array read for the age curve and one for the education id. The residual table is stored as 3 age bands by 3 education groups by 21 points. The point is `floor(hl_u × 20)`, so the interpolation is two reads of that array. Nothing in the person loop searches by factor name.
+
+```mermaid
+flowchart LR
+  Load[Load CSV once into arrays]
+  Year{Group rose?}
+  Draw[First draw: arithmetic plus two residual reads]
+  Keep[Keep the stored score]
+  Load --> Year
+  Year -->|no score yet| Draw
+  Year -->|rose| Shift[Add one stored shift]
+  Year -->|same group| Keep
+```
+
+The static model does not draw employment or HLS on a later year. The update model draws both after education Part B, so a person turning 19 is scored with that year's education and the employment drawn from it.
+
+## 6. Code and tests
 
 | Piece | Role |
 | ----- | ---- |
 | `jacardi_health_literacy.*` | Predicted score, residual interpolation, clamp, group shift |
 | `jacardi_model.*` | Start-year draw after education and employment |
 | `jacardi_model_update.*` | First draw at 19, or the group shift, after Part B |
-| `model_parser.cpp` | Loads the five slots when `HLS.age_part` is present |
+| `jacardi_model_parser.cpp` | Loads the five slots when `HLS.age_part` is present. The file header lists every Slovenia CSV and the lookup cost after load. `model_parser.cpp` only calls this loader. |
+| `demographic.cpp` | HLS assignment box when `HLS` is in `risk_factors` or the Jacardi tables are loaded. Absent otherwise. |
+
+The same file loads education and static employment. `load_risk_model_definition` dispatches `jacardimodel` and `jacardimodelupdate` and does not read the CSVs. The split and every lookup cost are in [Where the CSV loaders live](jacardi-slovenia-education.md#6-where-the-csv-loaders-live).
 
 ```powershell
 cmake --build out/build/windows-release --target HealthGPS.Tests -j 4
 .\out\build\windows-release\src\HealthGPS.Tests\HealthGPS.Tests.exe --gtest_filter=JacardiHealthLiteracy*
 ```
 
-The partner examples (woman 75, education id 2, not in the labour force, u = 0.20; man 80, education id 5, u = 0.52) and a sample of `hl_check.csv` are the numeric checks. Full-precision coefficients come from the CSV. The rounded figures in the partner note are only a reading aid.
+The partner examples (woman 75, education id 2, not in the labour force, u = 0.20; man 80, education id 5, u = 0.52) and a sample of `hl_check.csv` are the numeric checks. Full-precision coefficients come from the CSV. The rounded figures in the partner note are only a reading aid. Those checks still pass after the coefficients and the residual grid were stored as arrays: the numbers did not change, only the lookup.
 
 ---
 

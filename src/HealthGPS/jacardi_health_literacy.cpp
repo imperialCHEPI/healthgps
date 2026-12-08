@@ -23,11 +23,32 @@ double require_coef(const std::unordered_map<std::string, double> &coefficients,
     return it->second;
 }
 
+int residual_slot(double probability) {
+    // MAHIMA: The partner table is exactly 21 points, 0.05 apart. Rounding once at load
+    // lets the person loop index the grid instead of walking the points.
+    const int slot = static_cast<int>(std::lround(probability * 20.0));
+    if (slot < 0 || slot > 20) {
+        throw core::HgpsException{
+            fmt::format("JACARDI HLS: residual prob {} is not on the 0.05 grid", probability)};
+    }
+    return slot;
+}
+
 } // namespace
 
 void HealthLiteracyTables::set_coefficients(std::unordered_map<std::string, double> coefficients) {
-    coefficients_ = std::move(coefficients);
-    ready_ = !coefficients_.empty() && !residuals_.empty() && !shifts_.empty();
+    // MAHIMA: Ten names, read once. After this the score is ten multiplies and adds.
+    coefs_.intercept = require_coef(coefficients, "Intercept");
+    coefs_.age_part = require_coef(coefficients, "AgePart");
+    coefs_.gender = require_coef(coefficients, "Gender");
+    coefs_.upper_secondary = require_coef(coefficients, "UpperSecondary");
+    coefs_.tertiary = require_coef(coefficients, "Tertiary");
+    coefs_.unemployed = require_coef(coefficients, "Unemployed");
+    coefs_.student = require_coef(coefficients, "Student");
+    coefs_.not_in_labour_force = require_coef(coefficients, "NotInLabourForce");
+    coefs_.upper_after70 = require_coef(coefficients, "UpperSecondary*After70");
+    coefs_.tertiary_after70 = require_coef(coefficients, "Tertiary*After70");
+    ready_ = true;
 }
 
 void HealthLiteracyTables::set_age_part(std::array<double, age_cap + 1> age_part,
@@ -42,16 +63,34 @@ void HealthLiteracyTables::set_education_map(std::array<EducationRow, 8> educati
 
 void HealthLiteracyTables::set_residuals(
     std::unordered_map<int, std::vector<std::pair<double, double>>> cells) {
-    for (auto &[key, points] : cells) {
-        std::ranges::sort(points, {}, &std::pair<double, double>::first);
+    residual_filled_ = {};
+    for (const auto &[key, points] : cells) {
+        const int band = key >> 4;
+        const int group = key & 0xf;
+        if (band < 0 || band > 2 || group < 0 || group > 2) {
+            throw core::HgpsException{"JACARDI HLS: residual cell key out of range"};
+        }
+        for (const auto &[probability, value] : points) {
+            residual_grid_[static_cast<std::size_t>(band)][static_cast<std::size_t>(group)]
+                          [static_cast<std::size_t>(residual_slot(probability))] = value;
+        }
+        residual_filled_[static_cast<std::size_t>(band)][static_cast<std::size_t>(group)] = true;
     }
-    residuals_ = std::move(cells);
-    ready_ = !coefficients_.empty() && !residuals_.empty() && !shifts_.empty();
 }
 
 void HealthLiteracyTables::set_education_shifts(std::unordered_map<int, double> shifts) {
-    shifts_ = std::move(shifts);
-    ready_ = !coefficients_.empty() && !residuals_.empty() && !shifts_.empty();
+    shift_filled_ = {};
+    for (const auto &[key, value] : shifts) {
+        const int from_group = key >> 4;
+        const int to_group = key & 0xf;
+        if (from_group < 0 || from_group > 2 || to_group < 0 || to_group > 2) {
+            throw core::HgpsException{"JACARDI HLS: education shift key out of range"};
+        }
+        shift_grid_[static_cast<std::size_t>(from_group)][static_cast<std::size_t>(to_group)] =
+            value;
+        shift_filled_[static_cast<std::size_t>(from_group)][static_cast<std::size_t>(to_group)] =
+            true;
+    }
 }
 
 int HealthLiteracyTables::shift_key(int from_group, int to_group) noexcept {
@@ -126,49 +165,50 @@ double HealthLiteracyTables::predicted(unsigned int age, int gender_code, int ed
     // MAHIMA: Reference person is female, basic education (ids 1–2), employed. Those
     // flags are zero, so only Intercept and AgePart remain. After 70 the upper-secondary
     // and tertiary gaps widen by years past 70. Basic has no After70 term.
-    double score = require_coef(coefficients_, "Intercept");
-    score += require_coef(coefficients_, "AgePart") * age_part_at(capped);
-    score += require_coef(coefficients_, "Gender") * static_cast<double>(gender_code);
-    score += require_coef(coefficients_, "UpperSecondary") * education.upper_secondary;
-    score += require_coef(coefficients_, "Tertiary") * education.tertiary;
-    score += require_coef(coefficients_, "Unemployed") * (employment4_id == 2 ? 1.0 : 0.0);
-    score += require_coef(coefficients_, "Student") * (employment4_id == 3 ? 1.0 : 0.0);
-    score += require_coef(coefficients_, "NotInLabourForce") * (employment4_id == 4 ? 1.0 : 0.0);
-    score += require_coef(coefficients_, "UpperSecondary*After70") * education.upper_secondary *
-             years_after_70;
-    score += require_coef(coefficients_, "Tertiary*After70") * education.tertiary * years_after_70;
+    const Coefs &c = coefs_;
+    double score = c.intercept;
+    score += c.age_part * age_part_at(capped);
+    score += c.gender * static_cast<double>(gender_code);
+    score += c.upper_secondary * education.upper_secondary;
+    score += c.tertiary * education.tertiary;
+    score += c.unemployed * (employment4_id == 2 ? 1.0 : 0.0);
+    score += c.student * (employment4_id == 3 ? 1.0 : 0.0);
+    score += c.not_in_labour_force * (employment4_id == 4 ? 1.0 : 0.0);
+    score += c.upper_after70 * education.upper_secondary * years_after_70;
+    score += c.tertiary_after70 * education.tertiary * years_after_70;
     return score;
 }
 
 double HealthLiteracyTables::residual(unsigned int age, int education_id, double uniform) const {
     const int key = residual_key(age, education_group(education_id));
-    const auto it = residuals_.find(key);
-    if (it == residuals_.end() || it->second.size() < 2U) {
+    const int band = key >> 4;
+    const int group = key & 0xf;
+    if (!residual_filled_[static_cast<std::size_t>(band)][static_cast<std::size_t>(group)]) {
         throw core::HgpsException{fmt::format(
             "JACARDI HLS: residual cell missing for age {} education_id {}", age, education_id)};
     }
-    const auto &points = it->second;
-    // MAHIMA: Each cell has probs 0, 0.05, ..., 1. The ends are the last 5% step extended,
-    // so every hl_u has two neighbours. An exact table point (for example 0.20) is that
-    // point's residual. Anything between is a straight line.
-    if (uniform <= points.front().first) {
-        return points.front().second;
+    const auto &points =
+        residual_grid_[static_cast<std::size_t>(band)][static_cast<std::size_t>(group)];
+    // MAHIMA: Points sit on 0, 0.05, ..., 1. floor(u * 20) is the lower neighbour.
+    // An exact table point (0.20, 0.50, 0.95) has fraction 0, so it returns that point.
+    // The 1e-8 keeps a value that is one ulp under a grid point from falling into the
+    // previous bin.
+    double scaled = uniform * 20.0;
+    if (scaled < 0.0) {
+        scaled = 0.0;
+    } else if (scaled > 20.0) {
+        scaled = 20.0;
     }
-    for (std::size_t i = 1; i < points.size(); ++i) {
-        const double prob_high = points[i].first;
-        if (uniform > prob_high) {
-            continue;
-        }
-        const double prob_low = points[i - 1U].first;
-        const double residual_low = points[i - 1U].second;
-        const double residual_high = points[i].second;
-        if (uniform == prob_high || prob_high == prob_low) {
-            return residual_high;
-        }
-        const double fraction = (uniform - prob_low) / (prob_high - prob_low);
-        return residual_low + fraction * (residual_high - residual_low);
+    const int low = static_cast<int>(std::floor(scaled + 1e-8));
+    if (low >= 20) {
+        return points[20];
     }
-    return points.back().second;
+    const double fraction = scaled - static_cast<double>(low);
+    // MAHIMA: Parentheses make the multiply happen before the add (clang-tidy
+    // math-missing-parens). The lower point plus the fraction of the gap to the next.
+    return points[static_cast<std::size_t>(low)] +
+           (fraction * (points[static_cast<std::size_t>(low) + 1U] -
+                        points[static_cast<std::size_t>(low)]));
 }
 
 HealthLiteracyTables::Assignment HealthLiteracyTables::assign(unsigned int age, core::Gender gender,
@@ -196,12 +236,14 @@ double HealthLiteracyTables::apply_group_upgrade(double score, int from_group, i
     if (to_group <= from_group) {
         return score;
     }
-    const auto it = shifts_.find(shift_key(from_group, to_group));
-    if (it == shifts_.end()) {
+    if (from_group < 0 || from_group > 2 || to_group < 0 || to_group > 2 ||
+        !shift_filled_[static_cast<std::size_t>(from_group)][static_cast<std::size_t>(to_group)]) {
         throw core::HgpsException{fmt::format("JACARDI HLS: no education shift from group {} to {}",
                                               from_group, to_group)};
     }
-    return clamp_score(score + it->second);
+    return clamp_score(
+        score +
+        shift_grid_[static_cast<std::size_t>(from_group)][static_cast<std::size_t>(to_group)]);
 }
 
 void set_person_hls(Person &person, double score) { person.risk_factors[hls_factor] = score; }

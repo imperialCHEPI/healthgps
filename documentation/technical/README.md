@@ -1,5 +1,7 @@
 # Technical documentation
 
+**Author:** Mahima Ghosh
+
 ## Global Health Policy Simulation model
 
 | [Home](../index.md) | [Quick Start](../user/getstarted.md) | [User Guide](../user/userguide.md) | [Schemas](../user/schemas.md) | [Models](../user/models-overview.md) | [Architecture](../developer/architecture.md) | [Data Model](../developer/datamodel.md) | [Developer Guide](../developer/development.md) | [Technical docs](README.md) | [API](https://imperialchepi.github.io/healthgps/api/) |
@@ -19,7 +21,7 @@ Reach out if you need a code path, config walkthrough, or help debugging.
 | [HealthGPS update report (20 Feb 2026)](guides/healthgps-update-report-2026-02-20.md) | Integrated changes, module order, config/schema, verification |
 | [Simulation models reference](guides/simulation-models-reference.md) | Per-module and per-ModelName inputs, outputs, schemas, code pointers |
 | [Performance optimizations](guides/performance-optimizations.md) | Parallelisation and runtime notes |
-| [JACARDI Slovenia education](guides/jacardi-slovenia-education.md) | Single SI education plan + guide: Part A/B, CSVs, output `NA`, tests, P1a/P1b boundary |
+| [JACARDI Slovenia education](guides/jacardi-slovenia-education.md) | Single SI education plan + guide: Part A/B, CSVs, output `NA`, tests, P1a/P1b boundary. Loaders for education, employment, and HLS are in `jacardi_model_parser.cpp`; `model_parser.cpp` only dispatches ([where the CSV loaders live](guides/jacardi-slovenia-education.md#6-where-the-csv-loaders-live)) |
 | [JACARDI Slovenia health literacy](guides/jacardi-slovenia-hls.md) | HLS-SI19 score 0–100: one draw at 19+, residual, education-group shift |
 | [JACARDI employment static](guides/jacardi-employment-static.md) | Single SI employment plan + guide: SCORE/DRAW/recode, Part A/B hold, wiring, tests |
 | [JACARDI Slovenia run fixes](guides/jacardi-slovenia-run-fixes.md) | BoD named columns, disease skip report (EXPECTED vs WARNING) |

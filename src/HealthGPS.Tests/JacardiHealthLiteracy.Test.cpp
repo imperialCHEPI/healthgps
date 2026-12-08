@@ -3,6 +3,7 @@
 #include "HealthGPS.Input/csvparser.h"
 #include "HealthGPS/jacardi_health_literacy.h"
 
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <unordered_map>
@@ -154,7 +155,16 @@ TEST(JacardiHealthLiteracy, ClampKeepsScoreInside0To100) {
 
 TEST(JacardiHealthLiteracy, SameGroupUpgradeDoesNothing) {
     auto tables = std::make_shared<HealthLiteracyTables>();
-    tables->set_coefficients({{"Intercept", 1.0}});
+    tables->set_coefficients({{"Intercept", 1.0},
+                              {"AgePart", 1.0},
+                              {"Gender", 0.0},
+                              {"UpperSecondary", 0.0},
+                              {"Tertiary", 0.0},
+                              {"Unemployed", 0.0},
+                              {"Student", 0.0},
+                              {"NotInLabourForce", 0.0},
+                              {"UpperSecondary*After70", 0.0},
+                              {"Tertiary*After70", 0.0}});
     tables->set_residuals({{0, {{0.0, 0.0}, {1.0, 0.0}}}});
     tables->set_education_shifts(
         {{HealthLiteracyTables::shift_key(HealthLiteracyTables::group_upper,
@@ -210,9 +220,9 @@ TEST(JacardiHealthLiteracy, CheckCsvSampleRows) {
             tables->predicted(static_cast<unsigned>(age), gender, education_id, employment4);
         EXPECT_NEAR(std::any_cast<double>(check.column("predicted").value(i)), predicted, 1e-4)
             << "row=" << i;
-        const double uniforms[] = {0.05, 0.50, 0.95};
-        const char *columns[] = {"hl_u005", "hl_u050", "hl_u095"};
-        for (int u = 0; u < 3; ++u) {
+        const std::array<double, 3> uniforms{0.05, 0.50, 0.95};
+        const std::array<const char *, 3> columns{"hl_u005", "hl_u050", "hl_u095"};
+        for (std::size_t u = 0; u < uniforms.size(); ++u) {
             const double score = HealthLiteracyTables::clamp_score(
                 predicted +
                 tables->residual(static_cast<unsigned>(age), education_id, uniforms[u]));

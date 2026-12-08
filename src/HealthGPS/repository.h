@@ -37,6 +37,20 @@ class Repository {
     virtual const RiskFactorModelDefinition &
     get_risk_factor_model_definition(const RiskFactorModelType &model_type) const = 0;
 
+    /// @brief Looks up a risk factor model definition when one was registered.
+    /// MAHIMA: The throwing getter is the wrong signal for the HLS console box.
+    /// A France or FINCH run, and the demographic unit tests, often have no model
+    /// in one of the slots. This returns nullptr instead of throwing, so the
+    /// demographic summary can ask "did Jacardi load health-literacy tables?"
+    /// without treating a missing model as a failure. The default is nullptr;
+    /// CachedRepository is the implementation that actually stores definitions.
+    /// @param model_type Static or Dynamic
+    /// @return The definition, or nullptr when that slot is empty
+    virtual const RiskFactorModelDefinition *
+    find_risk_factor_model_definition(const RiskFactorModelType &) const {
+        return nullptr;
+    }
+
     /// @brief Gets the collection of all diseases available in the back-end storage
     /// @return Collection of diseases information
     virtual const std::vector<core::DiseaseInfo> &get_diseases() = 0;
@@ -108,6 +122,9 @@ class CachedRepository final : public Repository {
 
     const RiskFactorModelDefinition &
     get_risk_factor_model_definition(const RiskFactorModelType &model_type) const override;
+
+    const RiskFactorModelDefinition *
+    find_risk_factor_model_definition(const RiskFactorModelType &model_type) const override;
 
     const std::vector<core::DiseaseInfo> &get_diseases() override;
 

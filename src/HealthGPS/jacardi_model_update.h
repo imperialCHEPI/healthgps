@@ -44,6 +44,15 @@ class JacardiModelUpdateDefinition final : public RiskFactorModelDefinition {
 
     std::unique_ptr<RiskFactorModel> create_model() const override;
 
+    /// MAHIMA: Same question as JacardiModelDefinition::has_health_literacy.
+    /// The update model is the one that draws HLS the year a person turns 19,
+    /// after that year's education and employment, and that applies the
+    /// education-group shift later. If only this definition was registered and
+    /// it carries the tables, the console box still turns on.
+    bool has_health_literacy() const noexcept {
+        return health_literacy_ && health_literacy_->ready();
+    }
+
   private:
     std::shared_ptr<EducationLifecycleTables> education_;
     std::shared_ptr<EmploymentStaticTables> employment_;

@@ -57,11 +57,11 @@ load_ebhlm_risk_model_definition(const nlohmann::json &opt, const Configuration 
 std::unique_ptr<hgps::KevinHallModelDefinition>
 load_kevinhall_risk_model_definition(const nlohmann::json &opt, const Configuration &config);
 
-/// @brief Loads JACARDI static (init) model — education Part A + future ladder slots
+/// @brief Loads JACARDI static (init) model. Defined in jacardi_model_parser.cpp.
 std::unique_ptr<hgps::JacardiModelDefinition>
 load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuration &config);
 
-/// @brief Loads JACARDI dynamic (update) model — education Part B + future ladder slots
+/// @brief Loads JACARDI dynamic (update) model. Defined in jacardi_model_parser.cpp.
 std::unique_ptr<hgps::JacardiModelUpdateDefinition>
 load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Configuration &config);
 

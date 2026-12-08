@@ -75,12 +75,31 @@ class HealthLiteracyTables {
     double age_part_at(unsigned int capped_age) const;
     const EducationRow &education_row(int education_id) const;
 
-    std::unordered_map<std::string, double> coefficients_;
+    // MAHIMA: Copied out of the name map once at load. The person loop then does arithmetic
+    // only — no string lookup per person.
+    struct Coefs {
+        double intercept{};
+        double age_part{1.0};
+        double gender{};
+        double upper_secondary{};
+        double tertiary{};
+        double unemployed{};
+        double student{};
+        double not_in_labour_force{};
+        double upper_after70{};
+        double tertiary_after70{};
+    };
+
+    Coefs coefs_{};
     std::array<double, age_cap + 1> age_part_{};
     std::array<bool, age_cap + 1> age_part_present_{};
     std::array<EducationRow, 8> education_map_{};
-    std::unordered_map<int, std::vector<std::pair<double, double>>> residuals_;
-    std::unordered_map<int, double> shifts_;
+    // MAHIMA: 3 age bands × 3 education groups × 21 points (prob 0, 0.05, …, 1).
+    // Index is floor(hl_u / 0.05), so a residual is two array reads, not a search.
+    std::array<std::array<std::array<double, 21>, 3>, 3> residual_grid_{};
+    std::array<std::array<bool, 3>, 3> residual_filled_{};
+    std::array<std::array<double, 3>, 3> shift_grid_{};
+    std::array<std::array<bool, 3>, 3> shift_filled_{};
     bool ready_{false};
 };
 
