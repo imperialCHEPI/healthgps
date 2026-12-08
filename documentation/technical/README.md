@@ -22,6 +22,8 @@ Reach out if you need a code path, config walkthrough, or help debugging.
 | [JACARDI Slovenia education](guides/jacardi-slovenia-education.md) | Single SI education plan + guide: Part A/B, CSVs, output `NA`, tests, P1a/P1b boundary |
 | [JACARDI Slovenia health literacy](guides/jacardi-slovenia-hls.md) | HLS-SI19 score 0–100: one draw at 19+, residual, education-group shift |
 | [JACARDI employment static](guides/jacardi-employment-static.md) | Single SI employment plan + guide: SCORE/DRAW/recode, Part A/B hold, wiring, tests |
+| [JACARDI Slovenia education](guides/jacardi-slovenia-education.md) | SI education: Part A/B, mother group through age 25, output `NA`, tests |
+| [JACARDI employment static](guides/jacardi-employment-static.md) | SI employment: static SCORE/DRAW plus yearly transitions when the yearly slots are loaded |
 | [JACARDI Slovenia run fixes](guides/jacardi-slovenia-run-fixes.md) | BoD named columns, disease skip report (EXPECTED vs WARNING) |
 | [When a run stops](guides/failure-reporting.md) | Phase and exception text instead of a silent exit; `-T` minimum of 2 |
 | [vcpkg baseline, November 2026](guides/vcpkg-baseline-2026-11.md) | Dependency pin, port versions, and the fmt / Eigen / schema edits |

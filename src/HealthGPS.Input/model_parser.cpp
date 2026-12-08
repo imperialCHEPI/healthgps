@@ -11,8 +11,10 @@
 #include "HealthGPS/jacardi_education_lifecycle.h"
 #include "HealthGPS/jacardi_employment_static.h"
 #include "HealthGPS/jacardi_health_literacy.h"
+#include "HealthGPS/jacardi_employment_yearly.h"
 #include "HealthGPS/jacardi_model.h"
 #include "HealthGPS/jacardi_model_update.h"
+#include "HealthGPS/jacardi_mother_group.h"
 #include "HealthGPS/predictor_resolver.h"
 
 #include <Eigen/Cholesky>
@@ -2185,6 +2187,322 @@ load_education_upgrade_table(const nlohmann::json &file_node,
     return finalise_education_map(std::move(raw));
 }
 
+int csv_int_or(const hgps::core::DataTableColumn &column, std::size_t row, int fallback) {
+    if (column.is_null(row)) {
+        return fallback;
+    }
+    return std::any_cast<int>(column.value(row));
+}
+
+void require_employment_slot(const nlohmann::json &node, const char *key) {
+    if (!node.contains(key)) {
+        throw hgps::core::HgpsException{
+            fmt::format("JACARDI employment yearly requires the '{}' CSV slot", key)};
+    }
+}
+
+/// MAHIMA: employment_yearly_coefs.csv → (From, Category) → factor terms.
+std::unordered_map<int, std::vector<std::pair<std::string, double>>>
+load_yearly_coefficients(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::unordered_map<int, std::vector<std::pair<std::string, double>>> by_key;
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        const auto from_id = std::any_cast<int>(table.column("From").value(i));
+        const auto category = std::any_cast<int>(table.column("Category").value(i));
+        const auto factor = std::any_cast<std::string>(table.column("Factor").value(i));
+        const auto coefficient = std::any_cast<double>(table.column("Coefficient").value(i));
+        const int key = (from_id << 3) | category;
+        by_key[key].emplace_back(factor, coefficient);
+    }
+    return by_key;
+}
+
+std::array<hgps::EmploymentYearlyTables::KnotSet, hgps::EmploymentYearlyTables::category_count + 1>
+load_yearly_knots(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::array<hgps::EmploymentYearlyTables::KnotSet,
+               hgps::EmploymentYearlyTables::category_count + 1>
+        knots{};
+    static constexpr std::array<const char *, 5> knot_names{"knot_1", "knot_2", "knot_3", "knot_4",
+                                                            "knot_5"};
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        const auto from_id = std::any_cast<int>(table.column("From").value(i));
+        if (from_id < 1 || from_id > hgps::EmploymentYearlyTables::category_count) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI employment yearly knots: From {} out of 1..6", from_id)};
+        }
+        auto &row = knots[static_cast<std::size_t>(from_id)];
+        row.n_knots = std::any_cast<int>(table.column("n_knots").value(i));
+        // MAHIMA: The CSV always has five knot columns, but only the first n_knots cells
+        // are filled. Unemployed, Unable, and Domestic have n_knots 0, so the loop reads
+        // nothing and the spline function later returns zeros. Student has 3 knots, so
+        // knot_4 and knot_5 stay empty and must not be cast — an empty integer cell is a
+        // null, and any_cast would throw. Employed and Retired have all five.
+        for (int k = 0; k < row.n_knots && k < 5; ++k) {
+            row.knots[static_cast<std::size_t>(k)] = static_cast<double>(
+                std::any_cast<int>(table.column(knot_names[static_cast<std::size_t>(k)]).value(i)));
+        }
+    }
+    return knots;
+}
+
+std::array<hgps::EmploymentYearlyTables::EducationFactors, 8>
+load_yearly_education_map(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::array<hgps::EmploymentYearlyTables::EducationFactors, 8> education{};
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        const auto education_id = std::any_cast<int>(table.column("education_id").value(i));
+        if (education_id < 1 || education_id > 7) {
+            throw hgps::core::HgpsException{fmt::format(
+                "JACARDI employment education map: education_id {} out of 1..7", education_id)};
+        }
+        auto &row = education[static_cast<std::size_t>(education_id)];
+        row.score = std::any_cast<double>(table.column("EducationScore").value(i));
+        row.isced02 = std::any_cast<double>(table.column("EducationISCED02").value(i));
+        row.tertiary = std::any_cast<double>(table.column("EducationTertiary").value(i));
+    }
+    return education;
+}
+
+std::vector<hgps::EmploymentYearlyTables::Anchor>
+load_yearly_anchors(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::vector<hgps::EmploymentYearlyTables::Anchor> anchors;
+    anchors.reserve(table.num_rows());
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        hgps::EmploymentYearlyTables::Anchor anchor;
+        anchor.category = std::any_cast<int>(table.column("Category").value(i));
+        anchor.gender = std::any_cast<int>(table.column("gender").value(i));
+        // MAHIMA: age_used is the word "equation" only on delta_E rows. Those rows compare
+        // the pension-shifted age ã. Every other anchor (k, delta_R, delta_Un, u01) compares
+        // the person's real age, so equation_age stays false.
+        const auto age_used = std::any_cast<std::string>(table.column("age_used").value(i));
+        anchor.equation_age = age_used == "equation";
+        anchor.age_from = std::any_cast<int>(table.column("age_from").value(i));
+        anchor.age_to = std::any_cast<int>(table.column("age_to").value(i));
+        // MAHIMA: A blank education_id is a CSV null, not zero. csv_int_or turns that null
+        // into -1, and anchor_matches treats -1 as "any education". A real id (the k and
+        // u01 rows) must match the person's education exactly.
+        anchor.education_id = csv_int_or(table.column("education_id"), i, -1);
+        // MAHIMA: condition is either "always" or "below statutory age". Only the second
+        // one is cut off once the person's real age reaches this year's threshold_age.
+        const auto condition = std::any_cast<std::string>(table.column("condition").value(i));
+        anchor.below_statutory = condition == "below statutory age";
+        anchor.value = std::any_cast<double>(table.column("value").value(i));
+        anchors.push_back(anchor);
+    }
+    return anchors;
+}
+
+std::unordered_map<int, hgps::EmploymentYearlyTables::PensionYear>
+load_yearly_pension(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::unordered_map<int, hgps::EmploymentYearlyTables::PensionYear> by_year;
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        hgps::EmploymentYearlyTables::PensionYear row;
+        row.shift = std::any_cast<double>(table.column("shift").value(i));
+        row.threshold_age = std::any_cast<int>(table.column("threshold_age").value(i));
+        row.retired_share =
+            std::any_cast<double>(table.column("retired_share_at_threshold").value(i));
+        by_year.emplace(std::any_cast<int>(table.column("year").value(i)), row);
+    }
+    return by_year;
+}
+
+std::vector<hgps::EmploymentYearlyTables::DurationBand>
+load_yearly_duration(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::vector<hgps::EmploymentYearlyTables::DurationBand> bands;
+    bands.reserve(table.num_rows());
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        hgps::EmploymentYearlyTables::DurationBand band;
+        band.age_from = std::any_cast<int>(table.column("age_from").value(i));
+        band.age_to = std::any_cast<int>(table.column("age_to").value(i));
+        band.gender = std::any_cast<int>(table.column("gender").value(i));
+        band.share[0] = std::any_cast<double>(table.column("D0").value(i));
+        band.share[1] = std::any_cast<double>(table.column("D1").value(i));
+        band.share[2] = std::any_cast<double>(table.column("D2").value(i));
+        bands.push_back(band);
+    }
+    return bands;
+}
+
+// MAHIMA: Optional yearly employment load. Two different JSON shapes share this function.
+// The static model (JacardiModel) only needs start_duration_shares, so the 2025 Unemployed
+// draw can assign D without loading the six From-equations. The update model sets
+// method "multinomial_yearly" and must name every yearly file: coefficients, knots, anchors,
+// education map, statutory retirement, and the same duration shares (used when someone
+// turns 19 later and is drawn Unemployed). Missing one of those files is a hard error —
+// a half-loaded yearly model would silently fall back to the hold. Pension and the
+// education map are stored before the coefficients so has_transitions() becomes true only
+// when SCORE can actually run. Knot columns past n_knots are empty in the CSV and are not read.
+std::shared_ptr<hgps::EmploymentYearlyTables>
+load_optional_employment_yearly(const nlohmann::json &opt, const std::filesystem::path &root_path) {
+    if (!opt.contains("Employment")) {
+        return nullptr;
+    }
+    const auto &node = opt["Employment"];
+    const bool method_yearly =
+        node.contains("method") && node["method"].get<std::string>() == "multinomial_yearly";
+    const bool wants_full = method_yearly || node.contains("yearly_coefficients");
+    const bool wants_duration = node.contains("start_duration_shares");
+    if (!wants_full && !wants_duration) {
+        return nullptr;
+    }
+    if (wants_full) {
+        require_employment_slot(node, "yearly_coefficients");
+        require_employment_slot(node, "yearly_knots");
+        require_employment_slot(node, "yearly_anchors");
+        require_employment_slot(node, "education_map");
+        require_employment_slot(node, "statutory_retirement");
+        require_employment_slot(node, "start_duration_shares");
+    }
+
+    auto tables = std::make_shared<hgps::EmploymentYearlyTables>();
+    if (wants_full) {
+        // MAHIMA: set_coefficients turns has_transitions() on only when the pension table
+        // and the education map are already stored. Load those two first, then knots and
+        // anchors, and the coefficient file last. A yearly JSON that omitted the pension
+        // file is rejected above, so this order is what makes SCORE legal to call.
+        tables->set_pension(load_yearly_pension(node["statutory_retirement"], root_path));
+        tables->set_education_map(load_yearly_education_map(node["education_map"], root_path));
+        tables->set_knots(load_yearly_knots(node["yearly_knots"], root_path));
+        tables->set_anchors(load_yearly_anchors(node["yearly_anchors"], root_path));
+        tables->set_coefficients(load_yearly_coefficients(node["yearly_coefficients"], root_path));
+    }
+    if (wants_duration) {
+        tables->set_duration_shares(load_yearly_duration(node["start_duration_shares"], root_path));
+    }
+    return tables;
+}
+
+hgps::MotherGroupTables::Stratum finalise_mother_stratum(std::vector<std::pair<int, double>> rows) {
+    std::ranges::sort(rows, {}, &std::pair<int, double>::first);
+    hgps::MotherGroupTables::Stratum stratum;
+    stratum.ids.reserve(rows.size());
+    stratum.probabilities.reserve(rows.size());
+    for (const auto &[id, probability] : rows) {
+        stratum.ids.push_back(id);
+        stratum.probabilities.push_back(probability);
+    }
+    return stratum;
+}
+
+std::unordered_map<std::uint64_t, hgps::MotherGroupTables::Stratum>
+load_mother_start_table(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        const auto age = std::any_cast<int>(table.column("age").value(i));
+        const auto gender = std::any_cast<int>(table.column("gender").value(i));
+        const auto group = std::any_cast<int>(table.column("mother_group_id").value(i));
+        const auto probability = std::any_cast<double>(table.column("probability").value(i));
+        raw[hgps::MotherGroupTables::key_age_gender(age, gender)].emplace_back(group, probability);
+    }
+    std::unordered_map<std::uint64_t, hgps::MotherGroupTables::Stratum> out;
+    out.reserve(raw.size());
+    for (auto &[key, rows] : raw) {
+        out.emplace(key, finalise_mother_stratum(std::move(rows)));
+    }
+    return out;
+}
+
+std::unordered_map<std::uint64_t, hgps::MotherGroupTables::Stratum>
+load_mother_newborn_table(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        const auto year = std::any_cast<int>(table.column("year").value(i));
+        const auto gender = std::any_cast<int>(table.column("gender").value(i));
+        const auto group = std::any_cast<int>(table.column("mother_group_id").value(i));
+        const auto probability = std::any_cast<double>(table.column("probability").value(i));
+        raw[hgps::MotherGroupTables::key_year_gender(year, gender)].emplace_back(group,
+                                                                                 probability);
+    }
+    std::unordered_map<std::uint64_t, hgps::MotherGroupTables::Stratum> out;
+    out.reserve(raw.size());
+    for (auto &[key, rows] : raw) {
+        out.emplace(key, finalise_mother_stratum(std::move(rows)));
+    }
+    return out;
+}
+
+std::unordered_map<std::uint64_t, EducationStratum>
+load_draw_at_19_by_mother(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        const auto year = std::any_cast<int>(table.column("year").value(i));
+        const auto gender = std::any_cast<int>(table.column("gender").value(i));
+        const auto mother = std::any_cast<int>(table.column("mother_group_id").value(i));
+        const auto education_id = std::any_cast<int>(table.column("education_id").value(i));
+        const auto probability = std::any_cast<double>(table.column("probability").value(i));
+        raw[hgps::EducationLifecycleTables::key_year_gender_mother(year, gender, mother)]
+            .emplace_back(education_id, probability);
+    }
+    return finalise_education_map(std::move(raw));
+}
+
+std::unordered_map<std::uint64_t, EducationStratum>
+load_upgrades_by_mother(const nlohmann::json &file_node, const std::filesystem::path &root_path) {
+    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
+    std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
+    for (std::size_t i = 0; i < table.num_rows(); ++i) {
+        const auto year = std::any_cast<int>(table.column("year").value(i));
+        const auto age = std::any_cast<int>(table.column("age").value(i));
+        const auto gender = std::any_cast<int>(table.column("gender").value(i));
+        const auto mother = std::any_cast<int>(table.column("mother_group_id").value(i));
+        const auto from_id = std::any_cast<int>(table.column("from_id").value(i));
+        const auto to_id = std::any_cast<int>(table.column("to_id").value(i));
+        const auto probability = std::any_cast<double>(table.column("probability").value(i));
+        raw[hgps::EducationLifecycleTables::key_upgrade_mother(year, age, gender, mother, from_id)]
+            .emplace_back(to_id, probability);
+    }
+    return finalise_education_map(std::move(raw));
+}
+
+std::shared_ptr<hgps::MotherGroupTables>
+load_optional_mother_start(const nlohmann::json &opt, const std::filesystem::path &root_path) {
+    if (!opt.contains("MotherGroup") || !opt["MotherGroup"].contains("start")) {
+        return nullptr;
+    }
+    auto tables = std::make_shared<hgps::MotherGroupTables>();
+    tables->set_start(load_mother_start_table(opt["MotherGroup"]["start"], root_path));
+    return tables;
+}
+
+std::shared_ptr<hgps::MotherGroupTables>
+load_optional_mother_newborn(const nlohmann::json &opt, const std::filesystem::path &root_path) {
+    if (!opt.contains("MotherGroup") || !opt["MotherGroup"].contains("newborn")) {
+        return nullptr;
+    }
+    auto tables = std::make_shared<hgps::MotherGroupTables>();
+    tables->set_newborn(load_mother_newborn_table(opt["MotherGroup"]["newborn"], root_path));
+    return tables;
+}
+
+// MAHIMA: Hang the by-mother education CSVs on the same tables object as the 15 Oct files.
+// They are optional. When the slots are absent, Part B keeps using draw_at_19 and
+// upgrade_transitions for everyone. When they are present, EducationLifecycleTables picks
+// the grouped file only for ages 19–25 and only for people who have a mother_group_id.
+// The start-population mother draw and the newborn draw are separate MotherGroupTables;
+// this function does not assign the group itself.
+void attach_mother_education(hgps::EducationLifecycleTables &education, const nlohmann::json &opt,
+                             const std::filesystem::path &root_path) {
+    if (!opt.contains("MotherGroup")) {
+        return;
+    }
+    const auto &mother = opt["MotherGroup"];
+    if (mother.contains("draw_at_19_by_mother")) {
+        education.set_draw_at_19_by_mother(
+            load_draw_at_19_by_mother(mother["draw_at_19_by_mother"], root_path));
+    }
+    if (mother.contains("upgrade_transitions_by_mother")) {
+        education.set_upgrades_by_mother(
+            load_upgrades_by_mother(mother["upgrade_transitions_by_mother"], root_path));
+    }
+}
+
 /// MAHIMA: Load employment_static_coefs.csv → Category → Factor/Coefficient terms.
 std::shared_ptr<hgps::EmploymentStaticTables>
 load_employment_static_tables(const nlohmann::json &employment_node,
@@ -2403,12 +2721,15 @@ load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuratio
     auto education = load_optional_education_static(opt, config.root_path);
     auto employment = load_optional_employment(opt, config.root_path);
     auto health_literacy = load_optional_health_literacy(opt, config.root_path);
+    auto mother = load_optional_mother_start(opt, config.root_path);
+    auto yearly = load_optional_employment_yearly(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModel requires Education and/or Employment CSV slots"};
     }
     return std::make_unique<hgps::JacardiModelDefinition>(
         std::move(education), std::move(employment), std::move(health_literacy));
+        std::move(education), std::move(employment), std::move(mother), std::move(yearly));
 }
 
 std::unique_ptr<hgps::JacardiModelUpdateDefinition>
@@ -2416,14 +2737,19 @@ load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Confi
     MEASURE_FUNCTION();
     // MAHIMA: Opt-in Part B — Education and/or Employment; at least one required.
     auto education = load_optional_education_update(opt, config.root_path);
+    if (education) {
+        attach_mother_education(*education, opt, config.root_path);
+    }
     auto employment = load_optional_employment(opt, config.root_path);
     auto health_literacy = load_optional_health_literacy(opt, config.root_path);
+    auto yearly = load_optional_employment_yearly(opt, config.root_path);
+    auto mother = load_optional_mother_newborn(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModelUpdate requires Education and/or Employment CSV slots"};
     }
     return std::make_unique<hgps::JacardiModelUpdateDefinition>(
-        std::move(education), std::move(employment), std::move(health_literacy));
+        std::move(education), std::move(employment), std::move(yearly), std::move(mother));
 }
 
 std::unique_ptr<hgps::RiskFactorModelDefinition>
