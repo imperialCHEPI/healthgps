@@ -52,9 +52,9 @@ const char *sex_letter(core::Gender gender) {
 // A person aged 0 must not also count as the 19–29 example: the old else-if chain
 // did that, because a second child failed the "under 19 already taken" test and
 // then matched "under 40".
-constexpr std::array<unsigned int, 10> k_sample_age_from{0U, 10U, 19U, 30U, 40U,
+constexpr std::array<unsigned int, 10> k_sample_age_from{0U,  10U, 19U, 30U, 40U,
                                                          50U, 60U, 70U, 80U, 90U};
-constexpr std::array<unsigned int, 10> k_sample_age_to{9U, 18U, 29U, 39U, 49U,
+constexpr std::array<unsigned int, 10> k_sample_age_to{9U,  18U, 29U, 39U, 49U,
                                                        59U, 69U, 79U, 89U, 200U};
 
 void print_wrapped_box_line(const std::string &line) {
@@ -113,9 +113,9 @@ void print_start_assignment_sample(const RuntimeContext &context) {
     }
 
     std::vector<std::string> columns;
-    const std::vector<std::string> preferred{"Education", "Employment", "EmploymentDetailed",
-                                             "MotherGroup", "HLS", "Smoking", "PhysicalActivity",
-                                             "BMI", "MedicationAdherence", "SBP"};
+    const std::vector<std::string> preferred{
+        "Education",        "Employment", "EmploymentDetailed",  "MotherGroup", "HLS", "Smoking",
+        "PhysicalActivity", "BMI",        "MedicationAdherence", "SBP"};
     auto column_known = [&](const std::string &name) {
         for (const auto &column : columns) {
             if (same_factor_name(column, name)) {
