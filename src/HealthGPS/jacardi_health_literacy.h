@@ -39,6 +39,9 @@ class HealthLiteracyTables {
     struct Assignment {
         double score{missing};
         double uniform{missing};
+        // MAHIMA: Predicted mean before the residual and the clamp. Smoking stores
+        // HlDev = score − predicted on the first draw and never recomputes it.
+        double predicted{missing};
     };
 
     void set_coefficients(const std::unordered_map<std::string, double> &coefficients);
@@ -109,5 +112,12 @@ double get_person_hls(const Person &person);
 bool person_has_hls(const Person &person);
 void set_person_hls_uniform(Person &person, double uniform);
 double get_person_hls_uniform(const Person &person);
+void set_person_hl_dev(Person &person, double hl_dev);
+double get_person_hl_dev(const Person &person);
+
+/// MAHIMA: First draw only. Writes the score, the uniform, and HlDev = score − predicted.
+/// An education-group upgrade must not call this: the shift moves the score and the
+/// predicted score together, so the stored gap stays correct only if it is left alone.
+void store_hls_first_draw(Person &person, const HealthLiteracyTables::Assignment &assigned);
 
 } // namespace hgps

@@ -9,10 +9,11 @@ JacardiModelUpdate::JacardiModelUpdate(std::shared_ptr<const EducationLifecycleT
                                        std::shared_ptr<const EmploymentStaticTables> employment,
                                        std::shared_ptr<const HealthLiteracyTables> health_literacy,
                                        std::shared_ptr<const EmploymentYearlyTables> yearly,
-                                       std::shared_ptr<const MotherGroupTables> mother)
+                                       std::shared_ptr<const MotherGroupTables> mother,
+                                       std::shared_ptr<const SmokingTables> smoking)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, yearly_{std::move(yearly)},
-      mother_{std::move(mother)} {
+      mother_{std::move(mother)}, smoking_{std::move(smoking)} {
     const bool has_edu = education_ && education_->has_draw_at_19() && education_->has_upgrades();
     const bool has_emp =
         employment_ && employment_->has_coefficients() && employment_->has_recode();
@@ -90,8 +91,7 @@ void JacardiModelUpdate::apply_hls(Person &person, int group_before, Random &rng
         const auto assigned = health_literacy_->assign(
             person.age, person.gender, static_cast<int>(get_person_education(person)), employment4,
             rng);
-        set_person_hls(person, assigned.score);
-        set_person_hls_uniform(person, assigned.uniform);
+        store_hls_first_draw(person, assigned);
         return;
     }
     const int education_now = static_cast<int>(get_person_education(person));
@@ -102,13 +102,29 @@ void JacardiModelUpdate::apply_hls(Person &person, int group_before, Random &rng
     if (group_before >= 0 && group_now > group_before) {
         set_person_hls(person, health_literacy_->apply_group_upgrade(get_person_hls(person),
                                                                      group_before, group_now));
+        // MAHIMA: HlDev stays. It is the gap between the HL score and the predicted score,
+        // stored on the first draw. This shift moves both by the same amount, so the gap
+        // smoking reads is still right. SmkU, the smoking uniform, is not touched either.
     }
 }
 
+void JacardiModelUpdate::apply_smoking(Person &person, Random &rng) const {
+    // MAHIMA: SmkU is the one Uniform(0, 1) number kept for life. It is not the smoking
+    // group. A person turning 19 draws it here, after this year's education, employment,
+    // and the first HLS draw (which has just stored HlDev). Every later year uses that
+    // same SmkU against new probabilities and writes Smoking as 0, 1, or 2. No mean
+    // adjustment.
+    if (!smoking_ || !smoking_->ready()) {
+        return;
+    }
+    assign_person_smoking(person, *smoking_, rng);
+}
+
 void JacardiModelUpdate::update_risk_factors(RuntimeContext &context) {
-    // MAHIMA: Part B after ageing — education, then employment, then HLS (needs both).
-    // The first employment draw and the first HLS draw for someone turning 19 happen here,
-    // after education Part B. The static yearly update must not have drawn either one.
+    // MAHIMA: Part B after ageing — education, then employment, then HLS, then smoking.
+    // The first employment draw, the first HLS draw, and the first smoking draw for someone
+    // turning 19 happen here, after education Part B. The static yearly update must not
+    // have drawn any of the three.
     auto &rng = context.random();
     const int year = context.time_now();
     for (auto &person : context.population()) {
@@ -145,6 +161,7 @@ void JacardiModelUpdate::update_risk_factors(RuntimeContext &context) {
 
         apply_employment(person, year, rng);
         apply_hls(person, group_before, rng);
+        apply_smoking(person, rng);
     }
 }
 
@@ -152,15 +169,17 @@ JacardiModelUpdateDefinition::JacardiModelUpdateDefinition(
     std::shared_ptr<EducationLifecycleTables> education,
     std::shared_ptr<EmploymentStaticTables> employment,
     std::shared_ptr<HealthLiteracyTables> health_literacy,
-    std::shared_ptr<EmploymentYearlyTables> yearly, std::shared_ptr<MotherGroupTables> mother)
+    std::shared_ptr<EmploymentYearlyTables> yearly, std::shared_ptr<MotherGroupTables> mother,
+    std::shared_ptr<SmokingTables> smoking)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, yearly_{std::move(yearly)},
-      mother_{std::move(mother)} {}
+      mother_{std::move(mother)}, smoking_{std::move(smoking)} {}
 
 std::unique_ptr<RiskFactorModel> JacardiModelUpdateDefinition::create_model() const {
-    // MAHIMA: Every pointer is forwarded. Null HLS, yearly, or mother means that step is off.
+    // MAHIMA: Every pointer is forwarded. Null HLS, yearly, mother, or smoking means that step is
+    // off.
     return std::make_unique<JacardiModelUpdate>(education_, employment_, health_literacy_, yearly_,
-                                                mother_);
+                                                mother_, smoking_);
 }
 
 } // namespace hgps

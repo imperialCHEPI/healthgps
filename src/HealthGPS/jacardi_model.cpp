@@ -13,10 +13,14 @@
 namespace hgps {
 namespace {
 
-// MAHIMA: Internal bookkeeping, not a ladder assignment. HlsU is the uniform used to
-// pick the residual. UnemploymentDuration is only meaningful while unemployed.
-// Everything else on risk_factors is shown, so Smoking, PA, BMI and the rest appear
-// in this box the day those models start writing them.
+// MAHIMA: Internal bookkeeping, not a ladder assignment, so these stay off the sample
+// table. HlsU is the one uniform that picked the health-literacy residual. SmkU is a
+// different uniform, the one kept for life and compared with the smoking probabilities.
+// HlDev is the health-literacy gap (clamped score minus predicted score) that smoking
+// reads. UnemploymentDuration is only meaningful while unemployed. Everything else on
+// risk_factors is shown, so Smoking, and later PA, BMI, and SBP, appear in this box
+// the day those models start writing them. PA and medication are on the ladder and are
+// not disease risk factors. Smoking, BMI, and SBP are.
 std::string format_assigned_value(double value) {
     if (!std::isfinite(value)) {
         return "-";
@@ -168,10 +172,11 @@ JacardiModel::JacardiModel(std::shared_ptr<const EducationLifecycleTables> educa
                            std::shared_ptr<const EmploymentStaticTables> employment,
                            std::shared_ptr<const HealthLiteracyTables> health_literacy,
                            std::shared_ptr<const MotherGroupTables> mother,
-                           std::shared_ptr<const EmploymentYearlyTables> yearly)
+                           std::shared_ptr<const EmploymentYearlyTables> yearly,
+                           std::shared_ptr<const SmokingTables> smoking)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, mother_{std::move(mother)},
-      yearly_{std::move(yearly)} {
+      yearly_{std::move(yearly)}, smoking_{std::move(smoking)} {
     // MAHIMA: At least one ladder step must be configured (schema is opt-in per step).
     const bool has_edu = education_ && education_->has_lookup();
     const bool has_emp =
@@ -226,8 +231,10 @@ void JacardiModel::apply_hls_first(Person &person, Random &rng) const {
     const auto assigned =
         health_literacy_->assign(person.age, person.gender,
                                  static_cast<int>(get_person_education(person)), employment4, rng);
-    set_person_hls(person, assigned.score);
-    set_person_hls_uniform(person, assigned.uniform);
+    // MAHIMA: First draw stores three numbers. HLS is the 0–100 score. HlsU is the uniform
+    // that picked the residual. HlDev is the clamped score minus the predicted score.
+    // Smoking reads HlDev every year and does not redraw it when an education group rises.
+    store_hls_first_draw(person, assigned);
 }
 
 void JacardiModel::apply_start_duration(Person &person, Random &rng) const {
@@ -251,10 +258,25 @@ void JacardiModel::apply_start_duration(Person &person, Random &rng) const {
     set_person_unemployment_duration(person, EmploymentYearlyTables::missing);
 }
 
+void JacardiModel::apply_smoking(Person &person, Random &rng) const {
+    // MAHIMA: After HLS, so a person aged 19 or older already has HlDev (the gap between
+    // their HL score and the predicted score). Under 19 this writes Smoking = 0 and does
+    // not draw SmkU. SmkU is the one Uniform(0, 1) number kept for life and compared with
+    // each year's probabilities. It is not the smoking group. Smoking is the risk factor
+    // written here. BMI and SBP are the other two disease risk factors and are not
+    // assigned in this step. Physical activity and medication are not risk factors.
+    if (!smoking_ || !smoking_->ready()) {
+        return;
+    }
+    assign_person_smoking(person, *smoking_, rng);
+}
+
 void JacardiModel::generate_risk_factors(RuntimeContext &context) {
     // MAHIMA: Part A for everyone at start (serial: shared Random is not thread-safe).
-    // Order is mother group, education, employment, then HLS. Duration is an employment
-    // label and runs after HLS because the score does not read D.
+    // Order is mother group, education, employment, HLS, duration, then smoking.
+    // Duration is an employment label. Smoking does not read it. Smoking does read HlDev,
+    // the health-literacy gap the HLS draw just stored, and from age 19 it also keeps
+    // SmkU, the one random number compared with the smoking probabilities.
     auto &rng = context.random();
     for (auto &person : context.population()) {
         if (!person.is_active()) {
@@ -268,6 +290,7 @@ void JacardiModel::generate_risk_factors(RuntimeContext &context) {
         apply_employment_part_a(person, rng);
         apply_hls_first(person, rng);
         apply_start_duration(person, rng);
+        apply_smoking(person, rng);
     }
     print_start_assignment_sample(context);
 }
@@ -282,14 +305,14 @@ void JacardiModel::update_risk_factors(RuntimeContext &context) {
         if (education_ && education_->has_lookup() && !person_has_education(person)) {
             apply_education_part_a(person, rng);
         }
-        // MAHIMA: Do not draw employment or HLS here. JacardiModelUpdate runs next and
-        // replaces age-19 education with the year×gender draw (and the by-mother table
-        // when the person has a mother group). Employment and HLS must see that education,
-        // not the lookup value this fill would have used. Drawing employment here would
-        // also leave a status that the yearly step would then transition in the same year
-        // as the first draw. Leaving the status missing lets the update model do the first
-        // static draw after education, and stop. The first HLS draw for someone turning 19
-        // happens there too, after employment.
+        // MAHIMA: Do not draw employment, HLS, or smoking here. JacardiModelUpdate runs next
+        // and replaces age-19 education with the year×gender draw (and the by-mother table
+        // when the person has a mother group). Employment, HLS, and smoking must see that
+        // education, not the lookup value this fill would have used. Drawing employment here
+        // would also leave a status that the yearly step would then transition in the same
+        // year as the first draw. Leaving the status missing lets the update model do the
+        // first static draw after education, and stop. The first HLS draw, and the first
+        // smoking draw, for someone turning 19 happen there too, after employment.
     }
 }
 
@@ -297,15 +320,17 @@ JacardiModelDefinition::JacardiModelDefinition(
     std::shared_ptr<EducationLifecycleTables> education,
     std::shared_ptr<EmploymentStaticTables> employment,
     std::shared_ptr<HealthLiteracyTables> health_literacy,
-    std::shared_ptr<MotherGroupTables> mother, std::shared_ptr<EmploymentYearlyTables> yearly)
+    std::shared_ptr<MotherGroupTables> mother, std::shared_ptr<EmploymentYearlyTables> yearly,
+    std::shared_ptr<SmokingTables> smoking)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, mother_{std::move(mother)},
-      yearly_{std::move(yearly)} {}
+      yearly_{std::move(yearly)}, smoking_{std::move(smoking)} {}
 
 std::unique_ptr<RiskFactorModel> JacardiModelDefinition::create_model() const {
-    // MAHIMA: Every pointer is forwarded. Null HLS, mother, or yearly means that step is off.
+    // MAHIMA: Every pointer is forwarded. Null HLS, mother, yearly, or smoking means that step is
+    // off.
     return std::make_unique<JacardiModel>(education_, employment_, health_literacy_, mother_,
-                                          yearly_);
+                                          yearly_, smoking_);
 }
 
 } // namespace hgps

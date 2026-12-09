@@ -147,6 +147,30 @@ std::shared_ptr<HealthLiteracyTables> load_pack() {
 
 } // namespace
 
+TEST(JacardiHealthLiteracy, FirstDrawStoresHlDevAndUpgradeLeavesIt) {
+    if (!hls_pack_available()) {
+        GTEST_SKIP() << "Jacardi_Slovenia HLS CSVs not available";
+    }
+    // MAHIMA: HlDev is the clamped score minus the predicted mean, written once.
+    // Raising the education group moves the score. The stored gap is not rewritten.
+    auto tables = load_pack();
+    Random rng;
+    rng.seed(4);
+    Person person{core::Gender::male};
+    person.age = 45;
+    const auto assigned = tables->assign(45, person.gender, 2, 1, rng);
+    store_hls_first_draw(person, assigned);
+    const double hl_dev = get_person_hl_dev(person);
+    EXPECT_NEAR(assigned.score - assigned.predicted, hl_dev, 1e-12);
+    const int from_group = tables->education_group(2);
+    const int to_group = tables->education_group(5);
+    ASSERT_GT(to_group, from_group);
+    set_person_hls(person,
+                   tables->apply_group_upgrade(get_person_hls(person), from_group, to_group));
+    EXPECT_DOUBLE_EQ(hl_dev, get_person_hl_dev(person));
+    EXPECT_GT(std::abs(get_person_hls(person) - assigned.score), 1e-9);
+}
+
 TEST(JacardiHealthLiteracy, ClampKeepsScoreInside0To100) {
     EXPECT_DOUBLE_EQ(0.0, HealthLiteracyTables::clamp_score(-3.0));
     EXPECT_DOUBLE_EQ(100.0, HealthLiteracyTables::clamp_score(140.0));

@@ -5,6 +5,7 @@
 #include "jacardi_employment_yearly.h"
 #include "jacardi_health_literacy.h"
 #include "jacardi_mother_group.h"
+#include "jacardi_smoking.h"
 #include "risk_factor_model.h"
 
 #include <memory>
@@ -15,7 +16,8 @@ namespace hgps {
 /// MAHIMA: JACARDI dynamic / yearly pathway (`ModelName`: JacardiModelUpdate).
 /// Opt-in: Education Part B and/or Employment Part B (first draw + temporary hold).
 /// Yearly tables replace the Part B hold. Health literacy, when loaded, runs after both.
-/// A newborn mother group is drawn before education so a later age-19 draw can see it.
+/// Smoking, when loaded, runs after health literacy. A newborn mother group is drawn
+/// before education so a later age-19 draw can see it.
 class JacardiModelUpdate final : public RiskFactorModel {
   public:
     // MAHIMA: HLS stays the third argument so existing call sites keep working.
@@ -24,7 +26,8 @@ class JacardiModelUpdate final : public RiskFactorModel {
                        std::shared_ptr<const EmploymentStaticTables> employment,
                        std::shared_ptr<const HealthLiteracyTables> health_literacy = nullptr,
                        std::shared_ptr<const EmploymentYearlyTables> yearly = nullptr,
-                       std::shared_ptr<const MotherGroupTables> mother = nullptr);
+                       std::shared_ptr<const MotherGroupTables> mother = nullptr,
+                       std::shared_ptr<const SmokingTables> smoking = nullptr);
 
     RiskFactorModelType type() const noexcept override;
     std::string name() const noexcept override;
@@ -32,18 +35,20 @@ class JacardiModelUpdate final : public RiskFactorModel {
     /// Init is owned by JacardiModel — nothing to do here.
     void generate_risk_factors(RuntimeContext &context) override;
 
-    /// Part B for every active person after ageing (education, employment, then HLS).
+    /// Part B for every active person after ageing (education, employment, HLS, smoking).
     void update_risk_factors(RuntimeContext &context) override;
 
   private:
     void apply_employment(Person &person, int year, Random &rng) const;
     void apply_hls(Person &person, int group_before, Random &rng) const;
+    void apply_smoking(Person &person, Random &rng) const;
 
     std::shared_ptr<const EducationLifecycleTables> education_;
     std::shared_ptr<const EmploymentStaticTables> employment_;
     std::shared_ptr<const HealthLiteracyTables> health_literacy_;
     std::shared_ptr<const EmploymentYearlyTables> yearly_;
     std::shared_ptr<const MotherGroupTables> mother_;
+    std::shared_ptr<const SmokingTables> smoking_;
 };
 
 class JacardiModelUpdateDefinition final : public RiskFactorModelDefinition {
@@ -52,7 +57,8 @@ class JacardiModelUpdateDefinition final : public RiskFactorModelDefinition {
                                  std::shared_ptr<EmploymentStaticTables> employment,
                                  std::shared_ptr<HealthLiteracyTables> health_literacy = nullptr,
                                  std::shared_ptr<EmploymentYearlyTables> yearly = nullptr,
-                                 std::shared_ptr<MotherGroupTables> mother = nullptr);
+                                 std::shared_ptr<MotherGroupTables> mother = nullptr,
+                                 std::shared_ptr<SmokingTables> smoking = nullptr);
 
     std::unique_ptr<RiskFactorModel> create_model() const override;
 
@@ -65,12 +71,17 @@ class JacardiModelUpdateDefinition final : public RiskFactorModelDefinition {
         return health_literacy_ && health_literacy_->ready();
     }
 
+    /// MAHIMA: Same question as JacardiModelDefinition::has_smoking. The update model is
+    /// the one that re-reads the smoking group every year after HLS.
+    bool has_smoking() const noexcept { return smoking_ && smoking_->ready(); }
+
   private:
     std::shared_ptr<EducationLifecycleTables> education_;
     std::shared_ptr<EmploymentStaticTables> employment_;
     std::shared_ptr<HealthLiteracyTables> health_literacy_;
     std::shared_ptr<EmploymentYearlyTables> yearly_;
     std::shared_ptr<MotherGroupTables> mother_;
+    std::shared_ptr<SmokingTables> smoking_;
 };
 
 } // namespace hgps

@@ -6,7 +6,7 @@
 
 Author: Mahima Ghosh
 
-**Status:** Design. JSON slots are already in the Slovenia pack. C++ starts after I accept this plan.
+**Status:** Implemented. JSON slots were already in the Slovenia pack. The C++ assigns the group. Disease relative risks are still out of this code.
 **Related:** [JACARDI 7 countries](JACARDI-7-countries-implementation-plan.md) · [Slovenia education](../guides/jacardi-slovenia-education.md) · [Employment static](../guides/jacardi-employment-static.md) · [Slovenia health literacy](../guides/jacardi-slovenia-hls.md) · [Project requirements](project-requirements-plan.md) · partner note `SMOKING_ALGORITHM.md` (3 December 2026)
 
 **Goal:** Assign smoking for Slovenia after health literacy, keep one lifetime random number, and re-read the group every year from the person’s current age, education, and employment. The ladder then continues physical activity, BMI, medication, SBP, and only then diseases. Diseases are influenced by the risk factors smoking, BMI, and SBP. Physical activity and medication are on the ladder and do not enter diseases. I leave mean adjustment off.

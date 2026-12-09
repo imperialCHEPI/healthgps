@@ -46,6 +46,8 @@ target_sources(
             "jacardi_employment_yearly.h"
             "jacardi_mother_group.cpp"
             "jacardi_mother_group.h"
+            "jacardi_smoking.cpp"
+            "jacardi_smoking.h"
             "jacardi_model.cpp"
             "jacardi_model.h"
             "jacardi_model_update.cpp"
