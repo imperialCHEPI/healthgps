@@ -242,17 +242,4 @@ Filter `Jacardi*`, fixture directory `Jacardi_Slovenia` only.
 
 ---
 
-## 9. Work order once I say go
-
-1. Store `HlDev` on the first HLS draw, with a test that an upgrade leaves it alone.
-2. Smoking tables, classify, and the check-file tests.
-3. Call it from the start model and the yearly model, after HLS.
-4. Parser, loaded-files line, console line.
-5. Guide, Slovenia README, markdown lint.
-6. `HealthGPS.Tests.exe --gtest_filter=Jacardi*` and a dry run. The dry run command stays `HealthGPS.Console.exe -c C:\healthgps-examples\Jacardi_Slovenia\config.json --dry-run -T4`.
-
-I am not doing the full 2025–2055 population run or the HPC run in this piece.
-
----
-
 Author: Mahima Ghosh
