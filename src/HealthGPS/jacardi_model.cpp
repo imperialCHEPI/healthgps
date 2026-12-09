@@ -85,17 +85,20 @@ std::vector<const Person *> pick_sample_people(const RuntimeContext &context) {
 std::vector<SampleColumn> columns_present(const std::vector<const Person *> &sample) {
     // MAHIMA: Short headers so one person is one line. A column is added only when
     // somebody in the sample already has that value stored.
+    // MAHIMA: Named fields, not position. clang-tidy rejects {"Edu", "Education", 4}
+    // because a swapped width and name would still compile. header is the short
+    // column title, factor is the risk-factor key, width is the printed column.
     const std::array<SampleColumn, 10> catalogue{{
-        {"Edu", "Education", 4},
-        {"Emp", "Employment", 4},
-        {"Det", "EmploymentDetailed", 4},
-        {"MG", "MotherGroup", 3},
-        {"HLS", "HLS", 6},
-        {"Smk", "Smoking", 4},
-        {"PA", "PhysicalActivity", 5},
-        {"BMI", "BMI", 5},
-        {"Med", "MedicationAdherence", 4},
-        {"SBP", "SBP", 6},
+        {.header = "Edu", .factor = "Education", .width = 4},
+        {.header = "Emp", .factor = "Employment", .width = 4},
+        {.header = "Det", .factor = "EmploymentDetailed", .width = 4},
+        {.header = "MG", .factor = "MotherGroup", .width = 3},
+        {.header = "HLS", .factor = "HLS", .width = 6},
+        {.header = "Smk", .factor = "Smoking", .width = 4},
+        {.header = "PA", .factor = "PhysicalActivity", .width = 5},
+        {.header = "BMI", .factor = "BMI", .width = 5},
+        {.header = "Med", .factor = "MedicationAdherence", .width = 4},
+        {.header = "SBP", .factor = "SBP", .width = 6},
     }};
     std::vector<SampleColumn> columns;
     for (const auto &candidate : catalogue) {
