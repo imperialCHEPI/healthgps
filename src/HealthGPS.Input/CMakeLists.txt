@@ -26,6 +26,7 @@ target_sources(
             "jsonparser.h"
             "model_parser.cpp"
             "model_parser.h"
+            "jacardi_model_parser.cpp"
             "pif_data.cpp"
             "pif_data.h"
             "poco.h"

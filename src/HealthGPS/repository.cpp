@@ -29,6 +29,18 @@ CachedRepository::get_risk_factor_model_definition(const RiskFactorModelType &mo
     return *rf_model_definition_.at(model_type);
 }
 
+const RiskFactorModelDefinition *
+CachedRepository::find_risk_factor_model_definition(const RiskFactorModelType &model_type) const {
+    // MAHIMA: Same map as the throwing getter, but a missing slot is a normal
+    // answer (nullptr) so the HLS console check can run on every project.
+    std::scoped_lock<std::mutex> lock(mutex_);
+    const auto it = rf_model_definition_.find(model_type);
+    if (it == rf_model_definition_.end()) {
+        return nullptr;
+    }
+    return it->second.get();
+}
+
 const std::vector<core::DiseaseInfo> &CachedRepository::get_diseases() {
     std::scoped_lock<std::mutex> lock(mutex_);
     if (diseases_info_.empty()) {

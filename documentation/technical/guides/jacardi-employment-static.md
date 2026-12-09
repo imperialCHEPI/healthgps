@@ -129,11 +129,13 @@ Births: missing until 19. Immigration clones: copy both ids; no redraw.
 | `jacardi_employment_static.*` | RCS / SchoolFade / SCORE / DRAW / recode / Part A+B hold |
 | `jacardi_model.*` | After education Part A → employment Part A |
 | `jacardi_model_update.*` | After education Part B → employment Part B |
-| `model_parser.cpp` | Opt-in Education and/or Employment CSV slots |
+| `jacardi_model_parser.cpp` | Loads `employment_static_coefs.csv` and `employment_4cat_recode.csv`. `model_parser.cpp` only dispatches |
 | `demographic.cpp` | Console Employment box when `project_requirements.demographics.employment` is true |
 | `analysis_module.cpp` | `mean_employment` / `mean_employmentdetailed`; zero mean (ages 0–18) → NaN for CSV `NA` |
 | `result_file_writer.cpp` | Writes `NA` for non-finite CSV cells |
 | Schemas `jacardimodel*.json` | If a step is present, its filenames are required |
+
+Education, static employment, and HLS are loaded in `src/HealthGPS.Input/jacardi_model_parser.cpp`. `load_risk_model_definition` in `model_parser.cpp` only calls `load_jacardi_risk_model_definition` (`jacardimodel`) and `load_jacardi_update_risk_model_definition` (`jacardimodelupdate`). The file split and the lookup cost after load are in [Where the CSV loaders live](jacardi-slovenia-education.md#6-where-the-csv-loaders-live). A SCORE walks each category's factor list. The 1–6 recode is one array index.
 
 ```json
 "Employment": {

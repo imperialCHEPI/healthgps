@@ -57,11 +57,11 @@ load_ebhlm_risk_model_definition(const nlohmann::json &opt, const Configuration 
 std::unique_ptr<hgps::KevinHallModelDefinition>
 load_kevinhall_risk_model_definition(const nlohmann::json &opt, const Configuration &config);
 
-/// @brief Loads JACARDI static (init) model — education Part A + future ladder slots
+/// @brief Loads JACARDI static (init) model. Defined in jacardi_model_parser.cpp.
 std::unique_ptr<hgps::JacardiModelDefinition>
 load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuration &config);
 
-/// @brief Loads JACARDI dynamic (update) model — education Part B + future ladder slots
+/// @brief Loads JACARDI dynamic (update) model. Defined in jacardi_model_parser.cpp.
 std::unique_ptr<hgps::JacardiModelUpdateDefinition>
 load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Configuration &config);
 
@@ -85,5 +85,12 @@ nlohmann::json load_json(const std::filesystem::path &filepath);
 /// @param config The model configuration
 void register_risk_factor_model_definitions(hgps::CachedRepository &repository,
                                             const Configuration &config);
+
+/// @brief Remember one CSV that was stored into a model table. Printed once at the end of
+/// registration.
+void record_loaded_input_file(std::string role, std::string filename);
+
+/// @brief Print the remembered CSV list once. Clears the list. No-op when nothing was stored.
+void print_loaded_input_files_once();
 
 } // namespace hgps::input
