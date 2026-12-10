@@ -17,15 +17,14 @@ namespace {
 // HlsU — "health-literacy U". U is one Uniform(0, 1) random number, drawn once when the
 // score is first assigned, then kept. It picks the residual (how far this person sits
 // from the predicted score inside their age and education cell). It is not the score.
-// Smoking does not read HlsU. SmkU is a different uniform, drawn later for the smoking
-// group. HlsU is not a results column: a mean of random numbers is not a literacy score.
+// HlsU is not a results column: a mean of random numbers is not a literacy score.
 //
 // HlDev — health-literacy deviation. The clamped HLS score minus the predicted score,
 // stored on that same first draw. Positive means the person scored above people of the
-// same age, sex, education, and job. Smoking reads it every year as HLDeviation10 *
-// HlDev / 10. An education-group upgrade moves HLS and the predicted score by the same
-// shift, so this function is not called again and HlDev stays put. It is not a results
-// column.
+// same age, sex, education, and job. Physical activity will read it every year as
+// HLDeviation10 * HlDev / 10. An education-group upgrade moves HLS and the predicted
+// score by the same shift, so this function is not called again and HlDev stays put.
+// It is not a results column.
 const auto hls_factor = core::Identifier{"HLS"};
 const auto hls_uniform_factor = core::Identifier{"HlsU"};
 const auto hl_dev_factor = core::Identifier{"HlDev"};

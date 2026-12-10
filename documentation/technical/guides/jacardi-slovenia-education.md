@@ -136,12 +136,10 @@ flowchart TD
   Edu[EducationLifecycleTables]
   Emp[EmploymentStaticTables]
   Hls[HealthLiteracyTables]
-  Smk[SmokingTables]
   Dispatch --> Loader
   Loader --> Edu
   Loader --> Emp
   Loader --> Hls
-  Loader --> Smk
 ```
 
 Both loaders build those objects when the matching JSON slots are present. The start-year loader uses `education_lookup.csv`. The yearly loader uses `education_draw_at_19_*.csv` and `education_upgrade_transitions_*.csv`, plus an optional lookup for a 20+ person who is still missing an id. Employment and HLS use the same files on both JSON files.
@@ -160,8 +158,6 @@ A CSV is read once, at startup. The cost below is the lookup after that, per per
 | `load_optional_health_literacy` | `hl_education_map.csv` | O(1) array index |
 | `load_optional_health_literacy` | `hl_residual_table.csv` | O(1) band × group × slot |
 | `load_optional_health_literacy` | `hl_education_change.csv` | O(1) from × to |
-| `load_optional_smoking` | `smoking_coefs.csv` | O(1) baked numbers |
-| `load_optional_smoking` | `smoking_age_sex_part.csv` | O(1) age × gender |
 
 An education lookup is one hash, then a walk of at most 7 probabilities. Employment scoring walks the factor list of each of the six categories: a small constant, not a search of the file. The header lists that score as O(categories). The recode is one array index, `recode[employment_id]` for ids 1–6.
 

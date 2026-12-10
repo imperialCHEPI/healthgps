@@ -6,7 +6,7 @@
 
 **Author:** Mahima Ghosh · **GitHub:** `jacardi` · **Branch prefix:** `jacardi/`
 **Status:** Design / planning (written and maintained by Mahima)
-**Related:** [Technical index](../README.md) · [Project requirements plan](project-requirements-plan.md) · [Models overview](../../user/models-overview.md) · [How Health-GPS models a person](../guides/how-healthgps-models-a-person.md) · [Simulation models reference](../guides/simulation-models-reference.md) · [JACARDI Slovenia education](../guides/jacardi-slovenia-education.md) · [JACARDI employment static](../guides/jacardi-employment-static.md) · [JACARDI Slovenia smoking](jacardi-slovenia-smoking-plan.md) · [JACARDI-UKPDS-healthGPS](JACARDI-UKPDS-healthGPS.md) (Belgium diabetes submodel; restore/link when present on branch)
+**Related:** [Technical index](../README.md) · [Project requirements plan](project-requirements-plan.md) · [Models overview](../../user/models-overview.md) · [How Health-GPS models a person](../guides/how-healthgps-models-a-person.md) · [Simulation models reference](../guides/simulation-models-reference.md) · [JACARDI Slovenia education](../guides/jacardi-slovenia-education.md) · [JACARDI employment static](../guides/jacardi-employment-static.md) · [JACARDI-UKPDS-healthGPS](JACARDI-UKPDS-healthGPS.md) (Belgium diabetes submodel; restore/link when present on branch)
 
 **Goal:** Add one new CSV-driven risk-factor pathway for JACARDI so Slovenia and the other six countries can initialise and update people without forking France HLM/EBHLM or India/FINCH StaticLinear/KevinHall. Same codebase; opt-in by `ModelName` + country data pack. Belgium alone enables UKPDS later for now.
 
@@ -245,7 +245,7 @@ Implement against `src/HealthGPS/risk_factor_model.h`:
 | `empirical`           | Simple age×sex categorical draw (other countries if needed) |
 | `linear`              | Continuous (HLS, PA, BMI, SBP, HbA1c, …)                    |
 | `logistic`            | Binary (medication; older employment sketch)                |
-| `multinomial`         | Smoking; **SI employment static** (6-cat SCORE + DRAW)      |
+| `multinomial`         | **SI employment static** (6-cat SCORE + DRAW)               |
 
 No per-country C++ subclasses. Predictor resolver expands `education_id` → ISCED dummies (`EducationISCED01`, …; no dummy for reference ISCED 3). Also needs age RCS / `SchoolFade` for employment SCORE.
 

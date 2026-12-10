@@ -5,7 +5,6 @@
 #include "jacardi_employment_yearly.h"
 #include "jacardi_health_literacy.h"
 #include "jacardi_mother_group.h"
-#include "jacardi_smoking.h"
 #include "risk_factor_model.h"
 
 #include <memory>
@@ -15,8 +14,7 @@ namespace hgps {
 
 /// MAHIMA: JACARDI static / init pathway (`ModelName`: JacardiModel).
 /// Opt-in ladder: Education and/or Employment. Employment runs after Education.
-/// Health literacy, when loaded, runs after Employment. Smoking, when loaded, runs
-/// after health literacy and is stored as group 0, 1, or 2. Mother group is drawn first
+/// Health literacy, when loaded, runs after Employment. Mother group is drawn first
 /// for ages 0–18 and does not change the Part A education lookup. Yearly duration
 /// shares, when loaded, label Unemployed people after the start employment draw.
 class JacardiModel final : public RiskFactorModel {
@@ -28,8 +26,7 @@ class JacardiModel final : public RiskFactorModel {
                  std::shared_ptr<const EmploymentStaticTables> employment,
                  std::shared_ptr<const HealthLiteracyTables> health_literacy = nullptr,
                  std::shared_ptr<const MotherGroupTables> mother = nullptr,
-                 std::shared_ptr<const EmploymentYearlyTables> yearly = nullptr,
-                 std::shared_ptr<const SmokingTables> smoking = nullptr);
+                 std::shared_ptr<const EmploymentYearlyTables> yearly = nullptr);
 
     RiskFactorModelType type() const noexcept override;
     std::string name() const noexcept override;
@@ -45,14 +42,12 @@ class JacardiModel final : public RiskFactorModel {
     void apply_employment_part_a(Person &person, Random &rng) const;
     void apply_hls_first(Person &person, Random &rng) const;
     void apply_start_duration(Person &person, Random &rng) const;
-    void apply_smoking(Person &person, Random &rng) const;
 
     std::shared_ptr<const EducationLifecycleTables> education_;
     std::shared_ptr<const EmploymentStaticTables> employment_;
     std::shared_ptr<const HealthLiteracyTables> health_literacy_;
     std::shared_ptr<const MotherGroupTables> mother_;
     std::shared_ptr<const EmploymentYearlyTables> yearly_;
-    std::shared_ptr<const SmokingTables> smoking_;
 };
 
 class JacardiModelDefinition final : public RiskFactorModelDefinition {
@@ -61,8 +56,7 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
                            std::shared_ptr<EmploymentStaticTables> employment,
                            std::shared_ptr<HealthLiteracyTables> health_literacy = nullptr,
                            std::shared_ptr<MotherGroupTables> mother = nullptr,
-                           std::shared_ptr<EmploymentYearlyTables> yearly = nullptr,
-                           std::shared_ptr<SmokingTables> smoking = nullptr);
+                           std::shared_ptr<EmploymentYearlyTables> yearly = nullptr);
 
     std::unique_ptr<RiskFactorModel> create_model() const override;
 
@@ -76,19 +70,12 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
         return health_literacy_ && health_literacy_->ready();
     }
 
-    /// MAHIMA: True when smoking_ehis CSVs were loaded. The demographic console uses this
-    /// the same way as HLS: the risk-factor name Smoking is the usual signal, and this
-    /// covers a pack that loaded the tables without that name. BMI and SBP are the other
-    /// disease risk factors; they are not this flag.
-    bool has_smoking() const noexcept { return smoking_ && smoking_->ready(); }
-
   private:
     std::shared_ptr<EducationLifecycleTables> education_;
     std::shared_ptr<EmploymentStaticTables> employment_;
     std::shared_ptr<HealthLiteracyTables> health_literacy_;
     std::shared_ptr<MotherGroupTables> mother_;
     std::shared_ptr<EmploymentYearlyTables> yearly_;
-    std::shared_ptr<SmokingTables> smoking_;
 };
 
 } // namespace hgps

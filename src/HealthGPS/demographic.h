@@ -72,11 +72,6 @@ class DemographicModule final : public SimulationModule {
     /// after education and employment. Default false: France and FINCH print no HLS line.
     void set_hls_assignment_enabled(bool enabled) noexcept;
 
-    /// MAHIMA: Same decision as HLS, for the smoking risk factor. True when the risk-factor
-    /// list names Smoking or a Jacardi definition loaded the smoking tables. This does not
-    /// assign the group. Default false, so France and FINCH print no smoking line.
-    void set_smoking_assignment_enabled(bool enabled) noexcept;
-
   private:
     std::map<int, std::map<int, PopulationRecord>> pop_data_;
     LifeTable life_table_;
@@ -97,9 +92,6 @@ class DemographicModule final : public SimulationModule {
     /// MAHIMA: Copied from the module-load decision. False unless modelling.risk_factors
     /// lists HLS or a registered Jacardi definition has health-literacy tables.
     bool hls_assignment_enabled_{false};
-
-    /// MAHIMA: Copied from the module-load decision for Smoking.
-    bool smoking_assignment_enabled_{false};
 
     void initialise_birth_rates();
 

@@ -71,8 +71,7 @@ std::shared_ptr<hgps::HealthLiteracyTables> ready_health_literacy_tables() {
 // MAHIMA: include_hls is off by default so this fixture stays a France-style run:
 // education and employment boxes, and no HLS line. The HLS tests pass true.
 std::shared_ptr<hgps::ModelInput> create_demographic_test_input(hgps::core::DataTable &data,
-                                                                bool include_hls = false,
-                                                                bool include_smoking = false) {
+                                                                bool include_hls = false) {
     using namespace hgps;
     using namespace hgps::core;
 
@@ -120,9 +119,6 @@ std::shared_ptr<hgps::ModelInput> create_demographic_test_input(hgps::core::Data
     if (include_hls) {
         entries.emplace_back("HLS", 3);
     }
-    if (include_smoking) {
-        entries.emplace_back("Smoking", 4);
-    }
     auto mapping = HierarchicalMapping(std::move(entries));
 
     const std::vector<core::DiseaseInfo> diseases;
@@ -163,9 +159,8 @@ TEST(DemographicSummary, ModuleLoadSummaryBox) {
     EXPECT_NE(output.find("Education assignment"), std::string::npos);
     EXPECT_NE(output.find("Employment assignment"), std::string::npos);
     EXPECT_NE(output.find("JacardiModel"), std::string::npos);
-    // MAHIMA: No HLS or Smoking in the mapping and no Jacardi tables, so those boxes stay absent.
+    // MAHIMA: No HLS in the mapping and no Jacardi tables, so the box stays absent.
     EXPECT_EQ(output.find("HLS assignment"), std::string::npos);
-    EXPECT_EQ(output.find("Smoking assignment"), std::string::npos);
     EXPECT_EQ(
         count_occurrences(output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"), 2u);
 }
@@ -272,39 +267,4 @@ TEST(DemographicSummary, HlsAssignmentBoxWhenTablesLoaded) {
               std::string::npos);
     EXPECT_EQ(
         count_occurrences(output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"), 3u);
-}
-
-TEST(DemographicSummary, SmokingAssignmentBoxWhenFactorListed) {
-    using namespace hgps;
-    using namespace hgps::input;
-    using hgps::test::capture_stdout;
-
-    core::DataTable data;
-    // MAHIMA: Smoking is the risk factor after HLS. The box follows the same name match
-    // as Education. This fixture does not list HLS, so that box stays absent.
-    auto inputs = create_demographic_test_input(data, false, true);
-
-    auto manager = DataManager(test_datastore_path);
-    auto repository = CachedRepository(manager);
-    auto bus = std::make_shared<DefaultEventBus>();
-    auto channel = SyncChannel{};
-    auto scenario = std::make_unique<BaselineScenario>(channel);
-    auto context = RuntimeContext(bus, inputs, std::move(scenario));
-    context.reset_population(4);
-
-    const auto output = capture_stdout([&] {
-        auto module = build_test_demographic_module(repository, *inputs);
-        ASSERT_NE(module, nullptr);
-        module->initialise_population(context);
-    });
-
-    EXPECT_NE(output.find("Smoking assignment"), std::string::npos);
-    EXPECT_NE(output.find("  Status             : enabled (risk factor via JacardiModel / "
-                          "JacardiModelUpdate)"),
-              std::string::npos);
-    EXPECT_NE(output.find("  Smoking            : enabled (via Jacardi risk-factor models)"),
-              std::string::npos);
-    EXPECT_EQ(output.find("HLS assignment"), std::string::npos);
-    EXPECT_EQ(
-        count_occurrences(output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"), 2u);
 }

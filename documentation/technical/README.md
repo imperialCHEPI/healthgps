@@ -48,7 +48,6 @@ Engineering design notes for developers. Written as ordinary markdown plans (sum
 | [Project requirements plan](plans/project-requirements-plan.md) | `project_requirements` schema |
 | [Schema migration plan](plans/schema-migration-plan.md) | Config v1 to v2 |
 | [JACARDI 7 countries implementation](plans/JACARDI-7-countries-implementation-plan.md) | New CSV pathway for SI/RO/BE/IT/MT/ES/PL; coexistence with India/FINCH/France; Belgium UKPDS hook |
-| [JACARDI Slovenia smoking](plans/jacardi-slovenia-smoking-plan.md) | Smoking after HLS: one lifetime uniform, group re-read each year. Guide: [Slovenia smoking](guides/jacardi-slovenia-smoking.md) |
 
 ## If you are working on
 
@@ -61,7 +60,7 @@ Engineering design notes for developers. Written as ordinary markdown plans (sum
 | Kevin Hall height/weight | [Height quintile plan](plans/height-csv-quintile-plan.md) | [Weight quintile plan](plans/weight-quintile-plan.md) |
 | Output / person IDs | [Individual ID tracking](plans/individual-id-tracking-csv-plan.md) | [Same person ID plan](plans/same-person-id-baseline-intervention-plan.md) |
 | What shipped in Feb 2026 | [Update report](guides/healthgps-update-report-2026-02-20.md) | [Performance notes](guides/performance-optimizations.md) |
-| JACARDI (7 countries / new pathway) | [JACARDI 7 countries implementation](plans/JACARDI-7-countries-implementation-plan.md) | [Slovenia education](guides/jacardi-slovenia-education.md) · [Employment static](guides/jacardi-employment-static.md) · [Slovenia health literacy](guides/jacardi-slovenia-hls.md) · [Slovenia smoking](guides/jacardi-slovenia-smoking.md) · [Slovenia smoking plan](plans/jacardi-slovenia-smoking-plan.md) · [Slovenia run fixes](guides/jacardi-slovenia-run-fixes.md) · [When a run stops](guides/failure-reporting.md) · [Project requirements](plans/project-requirements-plan.md) · UKPDS plan (`JACARDI-UKPDS-healthGPS.md`, when on branch) |
+| JACARDI (7 countries / new pathway) | [JACARDI 7 countries implementation](plans/JACARDI-7-countries-implementation-plan.md) | [Slovenia education](guides/jacardi-slovenia-education.md) · [Employment static](guides/jacardi-employment-static.md) · [Slovenia health literacy](guides/jacardi-slovenia-hls.md) · [Slovenia run fixes](guides/jacardi-slovenia-run-fixes.md) · [When a run stops](guides/failure-reporting.md) · [Project requirements](plans/project-requirements-plan.md) · UKPDS plan (`JACARDI-UKPDS-healthGPS.md`, when on branch) |
 | Run exits with no message | [When a run stops](guides/failure-reporting.md) | [Performance guide](guides/performance-optimizations.md) |
 | Windows build / MSVC | [MSVC troubleshooting](../developer/msvc-windows-build-troubleshooting.md) | [Developer Guide](../developer/development.md) |
 | Dependency pin / vcpkg | [vcpkg baseline, November 2026](guides/vcpkg-baseline-2026-11.md) | [Developer Guide](../developer/development.md) |

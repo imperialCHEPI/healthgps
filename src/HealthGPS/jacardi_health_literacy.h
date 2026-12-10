@@ -39,8 +39,8 @@ class HealthLiteracyTables {
     struct Assignment {
         double score{missing};
         double uniform{missing};
-        // MAHIMA: Predicted mean before the residual and the clamp. Smoking stores
-        // HlDev = score − predicted on the first draw and never recomputes it.
+        // MAHIMA: Predicted mean before the residual and the clamp. The first draw stores
+        // HlDev = score − predicted and never recomputes it. Physical activity will read it.
         double predicted{missing};
     };
 

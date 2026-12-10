@@ -153,29 +153,6 @@ bool repository_has_health_literacy_tables(const hgps::Repository &repository) {
                repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
 }
 
-// MAHIMA: Same cast as HLS. Smoking tables live only on the two Jacardi definitions.
-// A France or FINCH definition fails the cast, so those logs do not grow a smoking line.
-bool definition_assigns_smoking(const hgps::RiskFactorModelDefinition *definition) {
-    if (definition == nullptr) {
-        return false;
-    }
-    if (const auto *init_model = dynamic_cast<const hgps::JacardiModelDefinition *>(definition)) {
-        return init_model->has_smoking();
-    }
-    if (const auto *update_model =
-            dynamic_cast<const hgps::JacardiModelUpdateDefinition *>(definition)) {
-        return update_model->has_smoking();
-    }
-    return false;
-}
-
-bool repository_has_smoking_tables(const hgps::Repository &repository) {
-    return definition_assigns_smoking(
-               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Static)) ||
-           definition_assigns_smoking(
-               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
-}
-
 struct DemographicModuleLoadSummary {
     std::string country;
     bool region_required{false};
@@ -195,9 +172,6 @@ struct DemographicModuleLoadSummary {
     // and employment. True only when the run will assign it. False leaves the box out
     // entirely so a France or FINCH log does not grow an HLS line.
     bool hls_enabled{false};
-    // MAHIMA: Smoking is a risk factor assigned after HLS. Print the box only when this
-    // run will assign it, so France, India and FINCH stay clear of the line.
-    bool smoking_enabled{false};
 };
 
 void print_demographic_module_load_summary(const DemographicModuleLoadSummary &summary) {
@@ -268,15 +242,6 @@ void print_demographic_module_load_summary(const DemographicModuleLoadSummary &s
             "  Status             : enabled (lifecycle via JacardiModel / JacardiModelUpdate)");
     }
 
-    // MAHIMA: Smoking follows HLS on the ladder. The wording is "risk factor" so this line
-    // is not counted with the education, employment, and HLS lifecycle sentence. BMI and SBP
-    // are the other disease risk factors and do not have a box until their CSVs are loaded.
-    if (summary.smoking_enabled) {
-        print_demographic_box_section("Smoking assignment");
-        print_demographic_box_row(
-            "  Status             : enabled (risk factor via JacardiModel / JacardiModelUpdate)");
-    }
-
     print_demographic_border();
     std::fflush(stdout);
 }
@@ -295,7 +260,6 @@ struct DemographicPopulationInitSummary {
     bool employment_enabled{false};
     // MAHIMA: Same decision as the module-load box. Not a second policy.
     bool hls_enabled{false};
-    bool smoking_enabled{false};
 };
 
 void print_demographic_population_init_summary(const DemographicPopulationInitSummary &summary) {
@@ -345,13 +309,6 @@ void print_demographic_population_init_summary(const DemographicPopulationInitSu
     if (summary.hls_enabled) {
         print_demographic_box_row(
             "  HLS                : enabled (via Jacardi risk-factor models)");
-    }
-
-    // MAHIMA: Group 0, 1, or 2, re-read every year from one stored uniform. This module
-    // does not draw it. Jacardi does, after HLS.
-    if (summary.smoking_enabled) {
-        print_demographic_box_row(
-            "  Smoking            : enabled (via Jacardi risk-factor models)");
     }
 
     print_demographic_border();
@@ -491,7 +448,6 @@ void DemographicModule::initialise_population(RuntimeContext &context) {
     // risk-factor list names HLS or the Jacardi tables were loaded. That is the
     // same bit the module-load box used, so the two summaries cannot disagree.
     init_summary.hls_enabled = hls_assignment_enabled_;
-    init_summary.smoking_enabled = smoking_assignment_enabled_;
     print_demographic_population_init_summary(init_summary);
     for (auto entry_count = 1; auto &entry : age_gender_dist) {
         auto num_males = static_cast<int>(std::round(pop_size * entry.second.males));
@@ -1001,10 +957,6 @@ void DemographicModule::set_hls_assignment_enabled(bool enabled) noexcept {
     hls_assignment_enabled_ = enabled;
 }
 
-void DemographicModule::set_smoking_assignment_enabled(bool enabled) noexcept {
-    smoking_assignment_enabled_ = enabled;
-}
-
 void DemographicModule::set_ethnicity_prevalence(
     const std::map<core::Identifier,
                    std::map<core::Gender, std::map<std::string, std::map<std::string, double>>>>
@@ -1073,12 +1025,6 @@ std::unique_ptr<DemographicModule> build_population_module(Repository &repositor
                              repository_has_health_literacy_tables(repository);
     load_summary.hls_enabled = hls_enabled;
     demographic_module->set_hls_assignment_enabled(hls_enabled);
-    // MAHIMA: Smoking is on when modelling.risk_factors names it, or a Jacardi definition
-    // loaded the smoking_ehis tables. Either one prints the box. Both false leaves it out.
-    const bool smoking_enabled = mapping_lists_factor(config.risk_mapping(), "Smoking") ||
-                                 repository_has_smoking_tables(repository);
-    load_summary.smoking_enabled = smoking_enabled;
-    demographic_module->set_smoking_assignment_enabled(smoking_enabled);
 
     const auto &region_data = repository.get_region_prevalence();
     if (!region_data.empty()) {
