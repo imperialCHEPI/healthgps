@@ -153,6 +153,29 @@ bool repository_has_health_literacy_tables(const hgps::Repository &repository) {
                repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
 }
 
+// MAHIMA: Physical activity tables live only on the two Jacardi definitions. A France or
+// FINCH definition fails the cast, so those logs do not grow an activity line.
+bool definition_assigns_physical_activity(const hgps::RiskFactorModelDefinition *definition) {
+    if (definition == nullptr) {
+        return false;
+    }
+    if (const auto *init_model = dynamic_cast<const hgps::JacardiModelDefinition *>(definition)) {
+        return init_model->has_physical_activity();
+    }
+    if (const auto *update_model =
+            dynamic_cast<const hgps::JacardiModelUpdateDefinition *>(definition)) {
+        return update_model->has_physical_activity();
+    }
+    return false;
+}
+
+bool repository_has_physical_activity_tables(const hgps::Repository &repository) {
+    return definition_assigns_physical_activity(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Static)) ||
+           definition_assigns_physical_activity(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
+}
+
 struct DemographicModuleLoadSummary {
     std::string country;
     bool region_required{false};
@@ -172,6 +195,8 @@ struct DemographicModuleLoadSummary {
     // and employment. True only when the run will assign it. False leaves the box out
     // entirely so a France or FINCH log does not grow an HLS line.
     bool hls_enabled{false};
+    // MAHIMA: Days 0–7, printed only when this run will assign them. Not a disease risk factor.
+    bool physical_activity_enabled{false};
 };
 
 void print_demographic_module_load_summary(const DemographicModuleLoadSummary &summary) {
@@ -242,6 +267,14 @@ void print_demographic_module_load_summary(const DemographicModuleLoadSummary &s
             "  Status             : enabled (lifecycle via JacardiModel / JacardiModelUpdate)");
     }
 
+    // MAHIMA: Activity follows HLS. The wording is not the education/employment/HLS lifecycle
+    // sentence, so those counts stay put. BMI and SBP are the disease risk factors.
+    if (summary.physical_activity_enabled) {
+        print_demographic_box_section("Physical activity assignment");
+        print_demographic_box_row(
+            "  Status             : enabled (days 0-7 via JacardiModel / JacardiModelUpdate)");
+    }
+
     print_demographic_border();
     std::fflush(stdout);
 }
@@ -260,6 +293,7 @@ struct DemographicPopulationInitSummary {
     bool employment_enabled{false};
     // MAHIMA: Same decision as the module-load box. Not a second policy.
     bool hls_enabled{false};
+    bool physical_activity_enabled{false};
 };
 
 void print_demographic_population_init_summary(const DemographicPopulationInitSummary &summary) {
@@ -309,6 +343,12 @@ void print_demographic_population_init_summary(const DemographicPopulationInitSu
     if (summary.hls_enabled) {
         print_demographic_box_row(
             "  HLS                : enabled (via Jacardi risk-factor models)");
+    }
+
+    // MAHIMA: Days, not a disease risk factor. This module does not draw them.
+    if (summary.physical_activity_enabled) {
+        print_demographic_box_row(
+            "  Physical activity  : enabled (days 0-7, not a disease risk factor)");
     }
 
     print_demographic_border();
@@ -448,6 +488,7 @@ void DemographicModule::initialise_population(RuntimeContext &context) {
     // risk-factor list names HLS or the Jacardi tables were loaded. That is the
     // same bit the module-load box used, so the two summaries cannot disagree.
     init_summary.hls_enabled = hls_assignment_enabled_;
+    init_summary.physical_activity_enabled = physical_activity_assignment_enabled_;
     print_demographic_population_init_summary(init_summary);
     for (auto entry_count = 1; auto &entry : age_gender_dist) {
         auto num_males = static_cast<int>(std::round(pop_size * entry.second.males));
@@ -957,6 +998,10 @@ void DemographicModule::set_hls_assignment_enabled(bool enabled) noexcept {
     hls_assignment_enabled_ = enabled;
 }
 
+void DemographicModule::set_physical_activity_assignment_enabled(bool enabled) noexcept {
+    physical_activity_assignment_enabled_ = enabled;
+}
+
 void DemographicModule::set_ethnicity_prevalence(
     const std::map<core::Identifier,
                    std::map<core::Gender, std::map<std::string, std::map<std::string, double>>>>
@@ -1025,6 +1070,12 @@ std::unique_ptr<DemographicModule> build_population_module(Repository &repositor
                              repository_has_health_literacy_tables(repository);
     load_summary.hls_enabled = hls_enabled;
     demographic_module->set_hls_assignment_enabled(hls_enabled);
+    // MAHIMA: Activity is on when modelling.risk_factors names PhysicalActivity, or a Jacardi
+    // definition loaded the pa_ehis tables. Both false leaves the box out.
+    const bool activity_enabled = mapping_lists_factor(config.risk_mapping(), "PhysicalActivity") ||
+                                  repository_has_physical_activity_tables(repository);
+    load_summary.physical_activity_enabled = activity_enabled;
+    demographic_module->set_physical_activity_assignment_enabled(activity_enabled);
 
     const auto &region_data = repository.get_region_prevalence();
     if (!region_data.empty()) {

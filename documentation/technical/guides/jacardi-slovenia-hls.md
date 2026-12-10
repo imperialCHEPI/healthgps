@@ -17,7 +17,7 @@ flowchart LR
   Edu[Education]
   Emp[Employment 1 to 4]
   Hls[HLS 0 to 100]
-  Later[PA then BMI medication SBP]
+  Later[Physical activity then BMI medication SBP]
   Edu --> Emp --> Hls --> Later
 ```
 
