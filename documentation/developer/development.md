@@ -22,7 +22,7 @@ In addition, you will also need:
 
 We use vcpkg for building and bundling this project's dependencies so you will need to install it. Follow [the instructions on the vcpkg website](https://vcpkg.io/en/getting-started) to get started.
 
-Once you have installed vcpkg, you will also need to ensure that the `VCPKG_ROOT` environment variable is set to the installation directory.
+Once you have installed vcpkg, you will also need to ensure that the `VCPKG_ROOT` environment variable is set to the installation directory. The ports are pinned by the baseline in `vcpkg.json`. The November 2026 pin, and the source edits it required, are in [vcpkg baseline, November 2026](../technical/guides/vcpkg-baseline-2026-11.md).
 
 ### Downloading the source code
 
@@ -93,9 +93,12 @@ ctest --preset='core-test-linux'
 API documentation for the latest version of Health-GPS [is available on the
 GitHub Pages site](https://imperialchepi.github.io/healthgps/).
 
-The public site is published by **Deploy Jekyll and Doxygen** (release or manual
-workflow run), not on every push. If that workflow fails at **Configure HealthGPS**,
-see [Docs deploy troubleshooting](docs-deploy-troubleshooting.md).
+The public site is published by **Deploy Jekyll and Doxygen** on a push to `main`
+that changes the site or the API, and also on a release or a manual run. A
+documentation-only push does not rebuild the API. See
+[How the website updates](pages-publish.md). If that workflow fails at
+**Configure HealthGPS**, see
+[Docs deploy troubleshooting](docs-deploy-troubleshooting.md).
 
 If you wish to build documentation locally, you need [Doxygen](https://www.doxygen.nl/) installed.
 

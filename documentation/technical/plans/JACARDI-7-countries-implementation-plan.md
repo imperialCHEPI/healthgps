@@ -245,7 +245,7 @@ Implement against `src/HealthGPS/risk_factor_model.h`:
 | `empirical`           | Simple age×sex categorical draw (other countries if needed) |
 | `linear`              | Continuous (HLS, PA, BMI, SBP, HbA1c, …)                    |
 | `logistic`            | Binary (medication; older employment sketch)                |
-| `multinomial`         | Smoking; **SI employment static** (6-cat SCORE + DRAW)      |
+| `multinomial`         | **SI employment static** (6-cat SCORE + DRAW)               |
 
 No per-country C++ subclasses. Predictor resolver expands `education_id` → ISCED dummies (`EducationISCED01`, …; no dummy for reference ISCED 3). Also needs age RCS / `SchoolFade` for employment SCORE.
 

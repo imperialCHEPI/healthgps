@@ -64,6 +64,14 @@ class DemographicModule final : public SimulationModule {
                        std::map<core::Gender, std::map<std::string, std::map<std::string, double>>>>
             &ethnicity_data);
 
+    /// MAHIMA: Remember whether this run assigns HLS so the population-init box
+    /// matches the module-load box. HLS has no project_requirements flag, and
+    /// initialise_population does not see the repository, so the builder records
+    /// the decision here (risk-factor name HLS, or Jacardi health-literacy tables).
+    /// This does not assign a score. JacardiModel / JacardiModelUpdate do that,
+    /// after education and employment. Default false: France and FINCH print no HLS line.
+    void set_hls_assignment_enabled(bool enabled) noexcept;
+
   private:
     std::map<int, std::map<int, PopulationRecord>> pop_data_;
     LifeTable life_table_;
@@ -80,6 +88,10 @@ class DemographicModule final : public SimulationModule {
         ethnicity_prevalence_;
 
     std::string name_{"Demographic"};
+
+    /// MAHIMA: Copied from the module-load decision. False unless modelling.risk_factors
+    /// lists HLS or a registered Jacardi definition has health-literacy tables.
+    bool hls_assignment_enabled_{false};
 
     void initialise_birth_rates();
 

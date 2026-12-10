@@ -8,16 +8,14 @@
 #include "HealthGPS.Core/income_category_layout.h"
 #include "HealthGPS.Core/scoped_timer.h"
 #include "HealthGPS.Core/string_util.h"
-#include "HealthGPS/jacardi_education_lifecycle.h"
-#include "HealthGPS/jacardi_employment_static.h"
-#include "HealthGPS/jacardi_model.h"
-#include "HealthGPS/jacardi_model_update.h"
 #include "HealthGPS/predictor_resolver.h"
 
 #include <Eigen/Cholesky>
 #include <Eigen/Dense>
 #include <fmt/color.h>
-#include <fmt/core.h>
+#include <fmt/format.h>
+// MAHIMA: fmt 12 moved fmt::join into fmt/ranges.h.
+#include <fmt/ranges.h>
 #include <rapidcsv.h>
 
 #include <algorithm>
@@ -2098,204 +2096,10 @@ load_kevinhall_risk_model_definition(const nlohmann::json &opt, const Configurat
 }
 // NOLINTEND(readability-function-cognitive-complexity)
 
-namespace {
-
-using EducationStratum = hgps::EducationLifecycleTables::Stratum;
-
-EducationStratum finalise_education_stratum(std::vector<std::pair<int, double>> rows) {
-    std::ranges::sort(rows, {}, &std::pair<int, double>::first);
-    EducationStratum stratum;
-    stratum.ids.reserve(rows.size());
-    stratum.probabilities.reserve(rows.size());
-    for (const auto &[id, probability] : rows) {
-        stratum.ids.push_back(id);
-        stratum.probabilities.push_back(probability);
-    }
-    return stratum;
-}
-
-// Take by value so the rvalue from the caller is consumed
-// (cppcoreguidelines-rvalue-reference-param-not-moved).
-std::unordered_map<std::uint64_t, EducationStratum>
-finalise_education_map(std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw) {
-    std::unordered_map<std::uint64_t, EducationStratum> out;
-    out.reserve(raw.size());
-    for (auto &[key, rows] : raw) {
-        out.emplace(key, finalise_education_stratum(std::move(rows)));
-    }
-    return out;
-}
-
-/// MAHIMA: Load education_lookup.csv → age×gender strata (Part A).
-std::unordered_map<std::uint64_t, EducationStratum>
-load_education_lookup_table(const nlohmann::json &file_node,
-                            const std::filesystem::path &root_path) {
-    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
-    std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
-    const auto n = table.num_rows();
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto age = std::any_cast<int>(table.column("age").value(i));
-        const auto gender = std::any_cast<int>(table.column("gender").value(i));
-        const auto education_id = std::any_cast<int>(table.column("education_id").value(i));
-        const auto probability = std::any_cast<double>(table.column("probability").value(i));
-        raw[hgps::EducationLifecycleTables::key_age_gender(age, gender)].emplace_back(education_id,
-                                                                                      probability);
-    }
-    return finalise_education_map(std::move(raw));
-}
-
-/// MAHIMA: Load education_draw_at_19_*.csv → year×gender strata (Part B age 19).
-std::unordered_map<std::uint64_t, EducationStratum>
-load_education_draw_at_19_table(const nlohmann::json &file_node,
-                                const std::filesystem::path &root_path) {
-    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
-    std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
-    const auto n = table.num_rows();
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto year = std::any_cast<int>(table.column("year").value(i));
-        const auto gender = std::any_cast<int>(table.column("gender").value(i));
-        const auto education_id = std::any_cast<int>(table.column("education_id").value(i));
-        const auto probability = std::any_cast<double>(table.column("probability").value(i));
-        raw[hgps::EducationLifecycleTables::key_year_gender(year, gender)].emplace_back(
-            education_id, probability);
-    }
-    return finalise_education_map(std::move(raw));
-}
-
-/// MAHIMA: Load education_upgrade_transitions_*.csv → year×age×gender×from_id strata.
-std::unordered_map<std::uint64_t, EducationStratum>
-load_education_upgrade_table(const nlohmann::json &file_node,
-                             const std::filesystem::path &root_path) {
-    const auto table = load_datatable_from_csv(hgps::input::get_file_info(file_node, root_path));
-    std::unordered_map<std::uint64_t, std::vector<std::pair<int, double>>> raw;
-    const auto n = table.num_rows();
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto year = std::any_cast<int>(table.column("year").value(i));
-        const auto age = std::any_cast<int>(table.column("age").value(i));
-        const auto gender = std::any_cast<int>(table.column("gender").value(i));
-        const auto from_id = std::any_cast<int>(table.column("from_id").value(i));
-        const auto to_id = std::any_cast<int>(table.column("to_id").value(i));
-        const auto probability = std::any_cast<double>(table.column("probability").value(i));
-        raw[hgps::EducationLifecycleTables::key_upgrade(year, age, gender, from_id)].emplace_back(
-            to_id, probability);
-    }
-    return finalise_education_map(std::move(raw));
-}
-
-/// MAHIMA: Load employment_static_coefs.csv → Category → Factor/Coefficient terms.
-std::shared_ptr<hgps::EmploymentStaticTables>
-load_employment_static_tables(const nlohmann::json &employment_node,
-                              const std::filesystem::path &root_path) {
-    if (!employment_node.contains("coefficients") || !employment_node.contains("recode")) {
-        throw hgps::core::HgpsException{
-            "JACARDI Employment requires coefficients and recode CSV slots"};
-    }
-
-    const auto coef_table = load_datatable_from_csv(
-        hgps::input::get_file_info(employment_node["coefficients"], root_path));
-    std::unordered_map<int, std::vector<hgps::EmploymentStaticTables::FactorTerm>> by_category;
-    const auto n_coef = coef_table.num_rows();
-    for (std::size_t i = 0; i < n_coef; ++i) {
-        const auto category = std::any_cast<int>(coef_table.column("Category").value(i));
-        const auto factor = std::any_cast<std::string>(coef_table.column("Factor").value(i));
-        const auto coefficient = std::any_cast<double>(coef_table.column("Coefficient").value(i));
-        by_category[category].push_back(
-            hgps::EmploymentStaticTables::FactorTerm{.factor = factor, .coefficient = coefficient});
-    }
-
-    const auto recode_table =
-        load_datatable_from_csv(hgps::input::get_file_info(employment_node["recode"], root_path));
-    std::array<int, hgps::EmploymentStaticTables::category_count + 1> recode{};
-    const auto n_recode = recode_table.num_rows();
-    for (std::size_t i = 0; i < n_recode; ++i) {
-        const auto detailed = std::any_cast<int>(recode_table.column("employment_id").value(i));
-        const auto cat4 = std::any_cast<int>(recode_table.column("employment4_id").value(i));
-        if (detailed < hgps::EmploymentStaticTables::category_min ||
-            detailed > hgps::EmploymentStaticTables::category_max) {
-            throw hgps::core::HgpsException{
-                fmt::format("JACARDI employment recode: employment_id {} out of 1..6", detailed)};
-        }
-        recode[static_cast<std::size_t>(detailed)] = cat4;
-    }
-
-    auto tables = std::make_shared<hgps::EmploymentStaticTables>();
-    tables->set_coefficients(std::move(by_category));
-    tables->set_recode(recode);
-    return tables;
-}
-
-std::shared_ptr<hgps::EducationLifecycleTables>
-load_optional_education_static(const nlohmann::json &opt, const std::filesystem::path &root_path) {
-    if (!opt.contains("Education")) {
-        return nullptr;
-    }
-    if (!opt["Education"].contains("lookup")) {
-        throw hgps::core::HgpsException{
-            "JacardiModel Education present but missing lookup CSV slot"};
-    }
-    auto tables = std::make_shared<hgps::EducationLifecycleTables>();
-    tables->set_lookup(load_education_lookup_table(opt["Education"]["lookup"], root_path));
-    return tables;
-}
-
-std::shared_ptr<hgps::EducationLifecycleTables>
-load_optional_education_update(const nlohmann::json &opt, const std::filesystem::path &root_path) {
-    if (!opt.contains("Education")) {
-        return nullptr;
-    }
-    if (!opt["Education"].contains("draw_at_19") ||
-        !opt["Education"].contains("upgrade_transitions")) {
-        throw hgps::core::HgpsException{
-            "JacardiModelUpdate Education requires draw_at_19 and upgrade_transitions CSV slots"};
-    }
-    auto tables = std::make_shared<hgps::EducationLifecycleTables>();
-    if (opt["Education"].contains("lookup")) {
-        tables->set_lookup(load_education_lookup_table(opt["Education"]["lookup"], root_path));
-    }
-    tables->set_draw_at_19(
-        load_education_draw_at_19_table(opt["Education"]["draw_at_19"], root_path));
-    tables->set_upgrades(
-        load_education_upgrade_table(opt["Education"]["upgrade_transitions"], root_path));
-    return tables;
-}
-
-std::shared_ptr<hgps::EmploymentStaticTables>
-load_optional_employment(const nlohmann::json &opt, const std::filesystem::path &root_path) {
-    if (!opt.contains("Employment")) {
-        return nullptr;
-    }
-    return load_employment_static_tables(opt["Employment"], root_path);
-}
-
-} // namespace
-
-std::unique_ptr<hgps::JacardiModelDefinition>
-load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuration &config) {
-    MEASURE_FUNCTION();
-    // MAHIMA: Opt-in ladder — Education and/or Employment; at least one required.
-    auto education = load_optional_education_static(opt, config.root_path);
-    auto employment = load_optional_employment(opt, config.root_path);
-    if (!education && !employment) {
-        throw hgps::core::HgpsException{
-            "JacardiModel requires Education and/or Employment CSV slots"};
-    }
-    return std::make_unique<hgps::JacardiModelDefinition>(std::move(education),
-                                                          std::move(employment));
-}
-
-std::unique_ptr<hgps::JacardiModelUpdateDefinition>
-load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Configuration &config) {
-    MEASURE_FUNCTION();
-    // MAHIMA: Opt-in Part B — Education and/or Employment; at least one required.
-    auto education = load_optional_education_update(opt, config.root_path);
-    auto employment = load_optional_employment(opt, config.root_path);
-    if (!education && !employment) {
-        throw hgps::core::HgpsException{
-            "JacardiModelUpdate requires Education and/or Employment CSV slots"};
-    }
-    return std::make_unique<hgps::JacardiModelUpdateDefinition>(std::move(education),
-                                                                std::move(employment));
-}
+// MAHIMA: Slovenia education, employment, health-literacy, yearly employment, and
+// mother-group CSV loaders are in jacardi_model_parser.cpp. This file only dispatches
+// on the model name. Add the next model family as its own .cpp the same way, and call
+// it from here.
 
 std::unique_ptr<hgps::RiskFactorModelDefinition>
 load_risk_model_definition(hgps::RiskFactorModelType model_type,
@@ -2470,7 +2274,43 @@ void register_risk_factor_model_definitions(hgps::CachedRepository &repository,
         g_pending_static_linear_summary.reset();
     }
 
+    // MAHIMA: One box for the whole registration, after every model definition is stored.
+    // Jacardi records its CSVs while jacardi_model_parser.cpp fills the tables. Printing
+    // here, not inside the person loop, keeps the cost to one pass over a short list.
+    print_loaded_input_files_once();
     fmt::print(fmt::fg(fmt::color::cyan), "\nFINISHED ALL THE LOADING REQUIRED CUTIEPIE :)\n");
+}
+
+namespace {
+
+std::vector<std::pair<std::string, std::string>> g_loaded_input_files;
+
+} // namespace
+
+void record_loaded_input_file(std::string role, std::string filename) {
+    for (const auto &existing : g_loaded_input_files) {
+        if (existing.first == role && existing.second == filename) {
+            return;
+        }
+    }
+    g_loaded_input_files.emplace_back(std::move(role), std::move(filename));
+}
+
+void print_loaded_input_files_once() {
+    if (g_loaded_input_files.empty()) {
+        return;
+    }
+    print_summary_border();
+    print_box_row("Loaded input files (stored)");
+    print_summary_border();
+    for (const auto &[role, filename] : g_loaded_input_files) {
+        std::string row = role;
+        row += " : ";
+        row += filename;
+        print_box_row(row);
+    }
+    print_summary_border();
+    g_loaded_input_files.clear();
 }
 
 } // namespace hgps::input

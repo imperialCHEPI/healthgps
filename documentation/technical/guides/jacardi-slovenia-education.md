@@ -96,7 +96,7 @@ Births enter missing at age 0. Immigration clones copy Education; I do not redra
 | `jacardi_education_lifecycle.*` | Part A/B rules, CSV key packing, inverse-CDF draw |
 | `jacardi_model.*` | Static slot — Part A generate / fill-missing update |
 | `jacardi_model_update.*` | Dynamic slot — Part B yearly |
-| `model_parser.cpp` `load_jacardi_*` | Load CSV slots (`draw_at_19`, upgrades) |
+| `jacardi_model_parser.cpp` | Loads the education CSVs. `model_parser.cpp` only dispatches. [Where the CSV loaders live](#6-where-the-csv-loaders-live) |
 | `demographic.cpp` | Console Education (and Employment) box when project_requirements says so |
 | `analysis_module.cpp` | Means/std; skip non-finite; zero mean → NaN for CSV `NA` |
 | `result_file_writer.cpp` | Writes `NA` for non-finite CSV cells |
@@ -116,7 +116,56 @@ Shared `context.random()` is not thread-safe — education person loops stay **s
 
 ---
 
-## 6. Tests and how I run them
+## 6. Where the CSV loaders live
+
+I load Slovenia education, static employment, and HLS in `src/HealthGPS.Input/jacardi_model_parser.cpp`. `src/HealthGPS.Input/model_parser.cpp` does not read those CSVs. `load_risk_model_definition` reads the model name and calls one loader:
+
+| Model name | Call |
+| ---------- | ---- |
+| `jacardimodel` | `load_jacardi_risk_model_definition` (start year) |
+| `jacardimodelupdate` | `load_jacardi_update_risk_model_definition` (each later year) |
+
+Both functions are defined in `jacardi_model_parser.cpp`. The next model family gets its own `.cpp`. I call that file from `load_risk_model_definition`. I do not add its loaders to `model_parser.cpp`.
+
+After every model definition is stored, `register_risk_factor_model_definitions` prints one box of the CSV names that were actually stored, then the line `FINISHED ALL THE LOADING REQUIRED CUTIEPIE :)`. A file is added to that box only after its rows are in the table. The box is printed once per registration, not inside the person loop. If a required CSV fails to load, the line is not printed, because registration throws before it.
+
+```mermaid
+flowchart TD
+  Dispatch["model_parser.cpp dispatch"]
+  Loader["jacardi_model_parser.cpp"]
+  Edu[EducationLifecycleTables]
+  Emp[EmploymentStaticTables]
+  Hls[HealthLiteracyTables]
+  Dispatch --> Loader
+  Loader --> Edu
+  Loader --> Emp
+  Loader --> Hls
+```
+
+Both loaders build those objects when the matching JSON slots are present. The start-year loader uses `education_lookup.csv`. The yearly loader uses `education_draw_at_19_*.csv` and `education_upgrade_transitions_*.csv`, plus an optional lookup for a 20+ person who is still missing an id. Employment and HLS use the same files on both JSON files.
+
+A CSV is read once, at startup. The cost below is the lookup after that, per person. The same table is the comment at the top of `jacardi_model_parser.cpp`. Each loader comment names its CSV.
+
+| Function | CSV | Lookup after load |
+| -------- | --- | ----------------- |
+| `load_education_lookup_table` | `education_lookup.csv` | O(1) hash, age × gender |
+| `load_education_draw_at_19_table` | `education_draw_at_19_*.csv` | O(1) hash, year × gender |
+| `load_education_upgrade_table` | `education_upgrade_transitions_*.csv` | O(1) hash, year × age × gender × from |
+| `load_employment_static_tables` | `employment_static_coefs.csv` | O(categories) score |
+| `load_employment_static_tables` | `employment_4cat_recode.csv` | O(1) array index |
+| `load_optional_health_literacy` | `hl_coefs.csv` | O(1) baked numbers |
+| `load_optional_health_literacy` | `hl_age_part.csv` | O(1) array index |
+| `load_optional_health_literacy` | `hl_education_map.csv` | O(1) array index |
+| `load_optional_health_literacy` | `hl_residual_table.csv` | O(1) band × group × slot |
+| `load_optional_health_literacy` | `hl_education_change.csv` | O(1) from × to |
+
+An education lookup is one hash, then a walk of at most 7 probabilities. Employment scoring walks the factor list of each of the six categories: a small constant, not a search of the file. The header lists that score as O(categories). The recode is one array index, `recode[employment_id]` for ids 1–6.
+
+HLS copies the ten coefficients into plain numbers at load, so a first draw does not search by factor name. The age curve, the education-id row, the residual grid (3 bands × 3 groups × 21 points), and the education-group shift are array indexes. A first draw is arithmetic plus those reads. `floor(hl_u × 20)` picks the residual slot; the neighbour is the second read. Later years only compare the education group, and a rise is one from × to read. Timing is in [HLS speed](jacardi-slovenia-hls.md#5-speed). Employment wiring is in [employment static](jacardi-employment-static.md).
+
+---
+
+## 7. Tests and how I run them
 
 | File | Suite | Covers |
 | ---- | ----- | ------ |
@@ -131,15 +180,16 @@ cmake --build out/build/windows-release --target HealthGPS.Tests -j 8
 
 ---
 
-## 7. Plan — done vs next
+## 8. Plan — done vs next
 
 | Phase | What I do | Gate |
 | ----- | --------- | ---- |
 | **Education 15 Oct** | Missing 0–18; draw at 19; upgrades 20–30; new CSVs + `draw_at_19` slot | Green `Jacardi*` + Slovenia smoke |
 | **P1b** | Employment static after education | [Employment guide](jacardi-employment-static.md) |
-| Later | HLS → … → MI | Per ladder CSV deliveries |
+| **Mother education (18 Nov 2026)** | `mother_group_id` for ages 0–18 and later births; by-mother draw at 19 and upgrades at 20–25; from 26 the original tables | This guide, section 9 |
+| Later | HLS → … → MI | Coefficient CSVs are not delivered. No engine model is invented for them. |
 
-Models that use education should apply to people aged **19+** until partners optionally add under-19 values (e.g. mother’s education).
+Models that use a person's own education still apply from age **19**. Mother's education is a separate id, drawn earlier, and it only changes which education table is read at ages 19–25.
 
 ---
 
@@ -176,6 +226,58 @@ This print is for a local look at assignment. It is not a result file and should
 3. `modelling.risk_factors` includes Education at level 1
 4. Updated lookup / draw19 / upgrade CSVs present in the pack
 5. Schema slot name is `draw_at_19` (not the old `draw_at_22`)
+6. Optional mother slots: static `MotherGroup.start`, update `MotherGroup.newborn` plus `draw_at_19_by_mother` and `upgrade_transitions_by_mother`
+
+---
+
+## 9. Mother's education (18 November 2026)
+
+This does not replace the 15 Oct files. It adds `mother_group_id` (1 low, 2 medium, 3 high) and a second set of tables for ages 19–25.
+
+```mermaid
+flowchart TD
+  Start[2025 start or later birth]
+  AgeQ{Age 0 to 18 at start or a new birth?}
+  DrawG[DRAW mother_group_id once and keep it]
+  NoG[Group stays missing for life]
+  Edu[Own education each year]
+  A19{Age 19 with a group and a by-mother row?}
+  By19[draw_at_19_by_mother]
+  Old19[education_draw_at_19]
+  A25{Age 20 to 25 with a group and a by-mother row?}
+  ByUp[upgrade_transitions_by_mother]
+  OldUp[original upgrades ages 20 to 30]
+  Fixed[Age 31 plus hold]
+  Start --> AgeQ
+  AgeQ -->|yes| DrawG
+  AgeQ -->|no| NoG
+  DrawG --> Edu
+  NoG --> Edu
+  Edu --> A19
+  A19 -->|yes| By19
+  A19 -->|no| Old19
+  By19 --> A25
+  Old19 --> A25
+  A25 -->|yes| ByUp
+  A25 -->|no| OldUp
+  ByUp --> Fixed
+  OldUp --> Fixed
+```
+
+| Who | Rule |
+| --- | ---- |
+| Start population, ages 0–18 | DRAW from `mother_group_start_2025.csv`. The value never changes. |
+| Start population, ages 19+ | Missing. They keep the original education tables. |
+| Births | DRAW from `mother_group_newborn_by_year_ssp2.csv` for that year. Years after 2110 use 2110. |
+| Clones | Copy the source person's group. No second draw. |
+| Own education at 19 | Grouped people use the by-mother draw. Others use `education_draw_at_19_ssp2.csv`. |
+| Own education at 20–25 | Grouped people use the by-mother upgrades. No matching row falls back to the original file. |
+| Own education at 26–30 | Everyone uses the original upgrade file. |
+| Own education at 31+ | Hold, same as before. |
+
+`MotherGroup` is stored on the person for life. It is not listed in `modelling.risk_factors`, so the results CSV does not average it. Analysis would throw if the key were listed and missing on someone.
+
+Partner text: `MOTHER_EDUCATION_ALGORITHM.md` (Slovenia, 18 Nov 2026).
 
 ---
 
