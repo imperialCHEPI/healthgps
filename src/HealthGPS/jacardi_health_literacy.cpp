@@ -10,10 +10,24 @@
 namespace hgps {
 namespace {
 
-// MAHIMA: HLS is the ladder output (mean_HLS). HlsU is the stored uniform from the first
-// draw. It is not a results column: a mean of random numbers would not be a literacy score.
+// MAHIMA: Names stored on the person by the health-literacy draw.
+//
+// HLS — the score on 0–100. This is the ladder output behind mean_HLS.
+//
+// HlsU — "health-literacy U". U is one Uniform(0, 1) random number, drawn once when the
+// score is first assigned, then kept. It picks the residual (how far this person sits
+// from the predicted score inside their age and education cell). It is not the score.
+// HlsU is not a results column: a mean of random numbers is not a literacy score.
+//
+// HlDev — health-literacy deviation. The clamped HLS score minus the predicted score,
+// stored on that same first draw. Positive means the person scored above people of the
+// same age, sex, education, and job. Physical activity will read it every year as
+// HLDeviation10 * HlDev / 10. An education-group upgrade moves HLS and the predicted
+// score by the same shift, so this function is not called again and HlDev stays put.
+// It is not a results column.
 const auto hls_factor = core::Identifier{"HLS"};
 const auto hls_uniform_factor = core::Identifier{"HlsU"};
+const auto hl_dev_factor = core::Identifier{"HlDev"};
 
 double require_coef(const std::unordered_map<std::string, double> &coefficients, const char *name) {
     const auto it = coefficients.find(name);
@@ -225,6 +239,7 @@ HealthLiteracyTables::Assignment HealthLiteracyTables::assign(unsigned int age, 
     const double leftover = residual(age, education_id, uniform);
     Assignment out;
     out.uniform = uniform;
+    out.predicted = mean;
     out.score = clamp_score(mean + leftover);
     return out;
 }
@@ -272,6 +287,30 @@ double get_person_hls_uniform(const Person &person) {
         return HealthLiteracyTables::missing;
     }
     return it->second;
+}
+
+void set_person_hl_dev(Person &person, double hl_dev) {
+    person.risk_factors[hl_dev_factor] = hl_dev;
+}
+
+double get_person_hl_dev(const Person &person) {
+    const auto it = person.risk_factors.find(hl_dev_factor);
+    if (it == person.risk_factors.end()) {
+        return HealthLiteracyTables::missing;
+    }
+    return it->second;
+}
+
+void store_hls_first_draw(Person &person, const HealthLiteracyTables::Assignment &assigned) {
+    // MAHIMA: Three writes, and only on the first draw.
+    // HLS is the clamped score (0–100). HlsU is the uniform that picked the residual.
+    // HlDev is that clamped score minus the predicted mean. If the clamp pins the score
+    // at 0 or 100, the stored gap is the pinned score minus the prediction, not the raw
+    // residual. An education-group upgrade must not call this: it moves the score and
+    // the predicted score together, and rebuilding HlDev from the new score would be wrong.
+    set_person_hls(person, assigned.score);
+    set_person_hls_uniform(person, assigned.uniform);
+    set_person_hl_dev(person, assigned.score - assigned.predicted);
 }
 
 } // namespace hgps

@@ -13,10 +13,13 @@
 namespace hgps {
 namespace {
 
-// MAHIMA: Internal bookkeeping, not a ladder assignment. HlsU is the uniform used to
-// pick the residual. UnemploymentDuration is only meaningful while unemployed.
-// Everything else on risk_factors is shown, so Smoking, PA, BMI and the rest appear
-// in this box the day those models start writing them.
+// MAHIMA: Internal bookkeeping, not a ladder assignment, so these stay off the sample
+// table. HlsU is the one uniform that picked the health-literacy residual. HlDev is the
+// health-literacy gap (clamped score minus predicted score). Physical activity will read
+// it. UnemploymentDuration is only meaningful while unemployed. Everything else on
+// risk_factors is shown, so PA, BMI, medication, and SBP appear in this box the day
+// those models start writing them. BMI and SBP are the disease risk factors. Physical
+// activity and medication are on the ladder and are not.
 std::string format_assigned_value(double value) {
     if (!std::isfinite(value)) {
         return "-";
@@ -88,13 +91,12 @@ std::vector<SampleColumn> columns_present(const std::vector<const Person *> &sam
     // MAHIMA: Named fields, not position. clang-tidy rejects {"Edu", "Education", 4}
     // because a swapped width and name would still compile. header is the short
     // column title, factor is the risk-factor key, width is the printed column.
-    const std::array<SampleColumn, 10> catalogue{{
+    const std::array<SampleColumn, 9> catalogue{{
         {.header = "Edu", .factor = "Education", .width = 4},
         {.header = "Emp", .factor = "Employment", .width = 4},
         {.header = "Det", .factor = "EmploymentDetailed", .width = 4},
         {.header = "MG", .factor = "MotherGroup", .width = 3},
         {.header = "HLS", .factor = "HLS", .width = 6},
-        {.header = "Smk", .factor = "Smoking", .width = 4},
         {.header = "PA", .factor = "PhysicalActivity", .width = 5},
         {.header = "BMI", .factor = "BMI", .width = 5},
         {.header = "Med", .factor = "MedicationAdherence", .width = 4},
@@ -226,8 +228,10 @@ void JacardiModel::apply_hls_first(Person &person, Random &rng) const {
     const auto assigned =
         health_literacy_->assign(person.age, person.gender,
                                  static_cast<int>(get_person_education(person)), employment4, rng);
-    set_person_hls(person, assigned.score);
-    set_person_hls_uniform(person, assigned.uniform);
+    // MAHIMA: First draw stores three numbers. HLS is the 0–100 score. HlsU is the uniform
+    // that picked the residual. HlDev is the clamped score minus the predicted score.
+    // Physical activity will read HlDev. An education-group upgrade does not redraw it.
+    store_hls_first_draw(person, assigned);
 }
 
 void JacardiModel::apply_start_duration(Person &person, Random &rng) const {
@@ -253,8 +257,8 @@ void JacardiModel::apply_start_duration(Person &person, Random &rng) const {
 
 void JacardiModel::generate_risk_factors(RuntimeContext &context) {
     // MAHIMA: Part A for everyone at start (serial: shared Random is not thread-safe).
-    // Order is mother group, education, employment, then HLS. Duration is an employment
-    // label and runs after HLS because the score does not read D.
+    // Order is mother group, education, employment, HLS, then duration. Duration is an
+    // employment label. The HLS draw stores HlDev, the gap physical activity will read.
     auto &rng = context.random();
     for (auto &person : context.population()) {
         if (!person.is_active()) {

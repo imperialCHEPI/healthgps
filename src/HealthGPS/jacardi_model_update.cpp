@@ -90,8 +90,7 @@ void JacardiModelUpdate::apply_hls(Person &person, int group_before, Random &rng
         const auto assigned = health_literacy_->assign(
             person.age, person.gender, static_cast<int>(get_person_education(person)), employment4,
             rng);
-        set_person_hls(person, assigned.score);
-        set_person_hls_uniform(person, assigned.uniform);
+        store_hls_first_draw(person, assigned);
         return;
     }
     const int education_now = static_cast<int>(get_person_education(person));
@@ -102,11 +101,14 @@ void JacardiModelUpdate::apply_hls(Person &person, int group_before, Random &rng
     if (group_before >= 0 && group_now > group_before) {
         set_person_hls(person, health_literacy_->apply_group_upgrade(get_person_hls(person),
                                                                      group_before, group_now));
+        // MAHIMA: HlDev stays. It is the gap between the HL score and the predicted score,
+        // stored on the first draw. This shift moves both by the same amount, so the gap
+        // physical activity will read is still right.
     }
 }
 
 void JacardiModelUpdate::update_risk_factors(RuntimeContext &context) {
-    // MAHIMA: Part B after ageing — education, then employment, then HLS (needs both).
+    // MAHIMA: Part B after ageing — education, then employment, then HLS.
     // The first employment draw and the first HLS draw for someone turning 19 happen here,
     // after education Part B. The static yearly update must not have drawn either one.
     auto &rng = context.random();

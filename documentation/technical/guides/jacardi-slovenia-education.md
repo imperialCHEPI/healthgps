@@ -142,7 +142,7 @@ flowchart TD
   Loader --> Hls
 ```
 
-Both loaders build those three objects when the matching JSON slots are present. The start-year loader uses `education_lookup.csv`. The yearly loader uses `education_draw_at_19_*.csv` and `education_upgrade_transitions_*.csv`, plus an optional lookup for a 20+ person who is still missing an id. Employment and HLS use the same files on both JSON files.
+Both loaders build those objects when the matching JSON slots are present. The start-year loader uses `education_lookup.csv`. The yearly loader uses `education_draw_at_19_*.csv` and `education_upgrade_transitions_*.csv`, plus an optional lookup for a 20+ person who is still missing an id. Employment and HLS use the same files on both JSON files.
 
 A CSV is read once, at startup. The cost below is the lookup after that, per person. The same table is the comment at the top of `jacardi_model_parser.cpp`. Each loader comment names its CSV.
 

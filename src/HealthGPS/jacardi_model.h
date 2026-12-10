@@ -16,7 +16,7 @@ namespace hgps {
 /// Opt-in ladder: Education and/or Employment. Employment runs after Education.
 /// Health literacy, when loaded, runs after Employment. Mother group is drawn first
 /// for ages 0–18 and does not change the Part A education lookup. Yearly duration
-/// shares, when loaded, label Unemployed people after that start draw.
+/// shares, when loaded, label Unemployed people after the start employment draw.
 class JacardiModel final : public RiskFactorModel {
   public:
     // MAHIMA: health_literacy, mother, and yearly default to null so a pack that only
