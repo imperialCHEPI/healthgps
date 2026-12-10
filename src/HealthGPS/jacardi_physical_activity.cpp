@@ -143,11 +143,15 @@ double PhysicalActivityTables::eta(const Equation &equation, const AgeSexSheet &
     const double unemployed = employment4_id == 2 ? 1.0 : 0.0;
     const double student = employment4_id == 3 ? 1.0 : 0.0;
     const double not_in_labour_force = employment4_id == 4 ? 1.0 : 0.0;
-    return age_sex_value(sheet, age, gender_code) * equation.age_sex_part + equation.shift +
+    // MAHIMA: The parentheses are the clang-tidy rule readability-math-missing-parentheses.
+    // * binds more tightly than +, so the age-sex table value is scaled by its coefficient
+    // before Shift is added. Writing (table × AgeSexPart) makes that order visible. The
+    // other products were already in parentheses. The number does not change.
+    return (age_sex_value(sheet, age, gender_code) * equation.age_sex_part) + equation.shift +
            (upper * equation.upper_secondary) + (tertiary * equation.tertiary) +
            (unemployed * equation.unemployed) + (student * equation.student) +
            (not_in_labour_force * equation.not_in_labour_force) +
-           (equation.hl_deviation10 * hl_dev / 10.0);
+           ((equation.hl_deviation10 * hl_dev) / 10.0);
 }
 
 PhysicalActivityTables::Distribution
