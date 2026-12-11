@@ -813,9 +813,93 @@ load_optional_physical_activity(const nlohmann::json &opt, const std::filesystem
     return tables;
 }
 
+// MAHIMA: Split out of load_optional_bmi. One loop over the coefficient rows was enough
+// to push that function over clang-tidy's complexity limit of 25. The numbers stored
+// here are the mean equation and the spread equation. StdError is not read.
+void store_bmi_coefficients(hgps::BmiTables &tables, const nlohmann::json &node,
+                            const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["coefficients"], root_path));
+    std::unordered_map<std::string, double> mean;
+    std::unordered_map<std::string, double> spread;
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto equation = std::any_cast<std::string>(csv.column("Equation").value(i));
+        const auto factor = std::any_cast<std::string>(csv.column("Factor").value(i));
+        const auto coefficient = std::any_cast<double>(csv.column("Coefficient").value(i));
+        if (equation != "mean" && equation != "spread") {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI: unknown equation '{}'", equation)};
+        }
+        auto &dest = equation == "mean" ? mean : spread;
+        if (!dest.emplace(factor, coefficient).second) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI: duplicate {} factor '{}'", equation, factor)};
+        }
+    }
+    tables.set_coefficients(mean, spread);
+    note_stored_csv("BMI coefficients", node["coefficients"]);
+}
+
+// MAHIMA: Age-sex curves for the mean and the spread. Ages 19–100, both sexes. One
+// array index later, so this check runs once at load.
+void store_bmi_age_sex(hgps::BmiTables &tables, const nlohmann::json &node,
+                       const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["age_sex_part"], root_path));
+    std::array<std::array<double, 2>, hgps::BmiTables::age_row_cap + 1> mean{};
+    std::array<std::array<double, 2>, hgps::BmiTables::age_row_cap + 1> spread{};
+    std::array<std::array<bool, 2>, hgps::BmiTables::age_row_cap + 1> present{};
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto age = std::any_cast<int>(csv.column("age").value(i));
+        const auto gender = std::any_cast<int>(csv.column("gender").value(i));
+        if (age < 0 || std::cmp_greater(age, hgps::BmiTables::age_row_cap) ||
+            (gender != 0 && gender != 1)) {
+            throw hgps::core::HgpsException{fmt::format(
+                "JACARDI BMI age-sex part: age {} gender {} out of range", age, gender)};
+        }
+        const auto row = static_cast<std::size_t>(age);
+        const auto sex = static_cast<std::size_t>(gender);
+        if (present[row][sex]) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI age-sex part: duplicate age {} gender {}", age, gender)};
+        }
+        mean[row][sex] = std::any_cast<double>(csv.column("AgeSexPart_mean").value(i));
+        spread[row][sex] = std::any_cast<double>(csv.column("AgeSexPart_spread").value(i));
+        present[row][sex] = true;
+    }
+    tables.set_age_sex(mean, spread, present);
+    note_stored_csv("BMI age-sex part", node["age_sex_part"]);
+}
+
+// MAHIMA: Nineteen probability points for each sex. The person loop walks this fixed
+// list, so the load only checks that each point fits and the sex is 0 or 1.
+void store_bmi_deviation(hgps::BmiTables &tables, const nlohmann::json &node,
+                         const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["deviation_table"], root_path));
+    std::array<std::array<double, hgps::BmiTables::max_deviation_points>, 2> prob{};
+    std::array<std::array<double, hgps::BmiTables::max_deviation_points>, 2> value{};
+    std::array<std::size_t, 2> count{};
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto gender = std::any_cast<int>(csv.column("gender").value(i));
+        if (gender != 0 && gender != 1) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI deviation: gender {} is not 0 or 1", gender)};
+        }
+        const auto slot = static_cast<std::size_t>(gender);
+        if (count[slot] >= hgps::BmiTables::max_deviation_points) {
+            throw hgps::core::HgpsException{"JACARDI BMI deviation: too many points"};
+        }
+        prob[slot][count[slot]] = std::any_cast<double>(csv.column("prob").value(i));
+        value[slot][count[slot]] = std::any_cast<double>(csv.column("value").value(i));
+        ++count[slot];
+    }
+    tables.set_deviation(0, prob[0], value[0], count[0]);
+    tables.set_deviation(1, prob[1], value[1], count[1]);
+    note_stored_csv("BMI deviation table", node["deviation_table"]);
+}
+
 // MAHIMA: bmi_ehis. Same three files on the start model and the yearly model. After
 // load, a person-year is two linear scores, one exp, one normal CDF, and a walk of the
-// 19 deviation points. bmi_check.csv is not a slot.
+// 19 deviation points. bmi_check.csv is not a slot. The three store_* helpers exist so
+// this function stays under clang-tidy's complexity limit. Each helper is one file.
 std::shared_ptr<hgps::BmiTables> load_optional_bmi(const nlohmann::json &opt,
                                                    const std::filesystem::path &root_path) {
     if (!opt.contains("BMI") || !opt["BMI"].contains("deviation_table")) {
@@ -833,76 +917,9 @@ std::shared_ptr<hgps::BmiTables> load_optional_bmi(const nlohmann::json &opt,
         }
     }
     auto tables = std::make_shared<hgps::BmiTables>();
-    {
-        const auto csv = load_datatable_from_csv(get_file_info(node["coefficients"], root_path));
-        std::unordered_map<std::string, double> mean;
-        std::unordered_map<std::string, double> spread;
-        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
-            const auto equation = std::any_cast<std::string>(csv.column("Equation").value(i));
-            const auto factor = std::any_cast<std::string>(csv.column("Factor").value(i));
-            const auto coefficient = std::any_cast<double>(csv.column("Coefficient").value(i));
-            if (equation != "mean" && equation != "spread") {
-                throw hgps::core::HgpsException{
-                    fmt::format("JACARDI BMI: unknown equation '{}'", equation)};
-            }
-            auto &dest = equation == "mean" ? mean : spread;
-            if (!dest.emplace(factor, coefficient).second) {
-                throw hgps::core::HgpsException{
-                    fmt::format("JACARDI BMI: duplicate {} factor '{}'", equation, factor)};
-            }
-        }
-        tables->set_coefficients(mean, spread);
-        note_stored_csv("BMI coefficients", node["coefficients"]);
-    }
-    {
-        const auto csv = load_datatable_from_csv(get_file_info(node["age_sex_part"], root_path));
-        std::array<std::array<double, 2>, hgps::BmiTables::age_row_cap + 1> mean{};
-        std::array<std::array<double, 2>, hgps::BmiTables::age_row_cap + 1> spread{};
-        std::array<std::array<bool, 2>, hgps::BmiTables::age_row_cap + 1> present{};
-        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
-            const auto age = std::any_cast<int>(csv.column("age").value(i));
-            const auto gender = std::any_cast<int>(csv.column("gender").value(i));
-            if (age < 0 || std::cmp_greater(age, hgps::BmiTables::age_row_cap) ||
-                (gender != 0 && gender != 1)) {
-                throw hgps::core::HgpsException{fmt::format(
-                    "JACARDI BMI age-sex part: age {} gender {} out of range", age, gender)};
-            }
-            const auto row = static_cast<std::size_t>(age);
-            const auto sex = static_cast<std::size_t>(gender);
-            if (present[row][sex]) {
-                throw hgps::core::HgpsException{fmt::format(
-                    "JACARDI BMI age-sex part: duplicate age {} gender {}", age, gender)};
-            }
-            mean[row][sex] = std::any_cast<double>(csv.column("AgeSexPart_mean").value(i));
-            spread[row][sex] = std::any_cast<double>(csv.column("AgeSexPart_spread").value(i));
-            present[row][sex] = true;
-        }
-        tables->set_age_sex(mean, spread, present);
-        note_stored_csv("BMI age-sex part", node["age_sex_part"]);
-    }
-    {
-        const auto csv = load_datatable_from_csv(get_file_info(node["deviation_table"], root_path));
-        std::array<std::array<double, hgps::BmiTables::max_deviation_points>, 2> prob{};
-        std::array<std::array<double, hgps::BmiTables::max_deviation_points>, 2> value{};
-        std::array<std::size_t, 2> count{};
-        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
-            const auto gender = std::any_cast<int>(csv.column("gender").value(i));
-            if (gender != 0 && gender != 1) {
-                throw hgps::core::HgpsException{
-                    fmt::format("JACARDI BMI deviation: gender {} is not 0 or 1", gender)};
-            }
-            const auto slot = static_cast<std::size_t>(gender);
-            if (count[slot] >= hgps::BmiTables::max_deviation_points) {
-                throw hgps::core::HgpsException{"JACARDI BMI deviation: too many points"};
-            }
-            prob[slot][count[slot]] = std::any_cast<double>(csv.column("prob").value(i));
-            value[slot][count[slot]] = std::any_cast<double>(csv.column("value").value(i));
-            ++count[slot];
-        }
-        tables->set_deviation(0, prob[0], value[0], count[0]);
-        tables->set_deviation(1, prob[1], value[1], count[1]);
-        note_stored_csv("BMI deviation table", node["deviation_table"]);
-    }
+    store_bmi_coefficients(*tables, node, root_path);
+    store_bmi_age_sex(*tables, node, root_path);
+    store_bmi_deviation(*tables, node, root_path);
     return tables;
 }
 

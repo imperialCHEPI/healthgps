@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <fmt/format.h>
+#include <numbers>
 
 namespace hgps {
 namespace {
@@ -53,9 +54,11 @@ double require_coef(const std::unordered_map<std::string, double> &coefficients,
 }
 
 double standard_normal_cdf(double z) {
-    // MAHIMA: Φ(z) = ½ (1 + erf(z / √2)). The parentheses keep the division inside
-    // the erf argument. The result is a probability in [0, 1].
-    return 0.5 * (1.0 + std::erf(z / std::sqrt(2.0)));
+    // MAHIMA: Φ(z) = ½ (1 + erf(z / √2)). std::numbers::sqrt2 is the library constant
+    // for that root, so the formula does not call sqrt at runtime. clang-tidy asks for
+    // this (modernize-use-std-numbers). The parentheses keep the division inside erf.
+    // The result is a probability in [0, 1].
+    return 0.5 * (1.0 + std::erf(z / std::numbers::sqrt2));
 }
 
 double innovation_scale() {
