@@ -34,44 +34,42 @@
 #define MEASURE_FUNCTION()
 #endif
 
-// MAHIMA: Slovenia CSV loaders live here, not in model_parser.cpp.
+// MAHIMA: Slovenia CSV loaders live in this file. model_parser.cpp only reads the
+// model name and calls one loader. A CSV is read once at startup. The cost on each
+// line is the per-person lookup after that, not the time spent reading the file.
 //
-// model_parser.cpp is the switchboard: it reads a model name and calls one loader.
-// Each new model family gets its own file, otherwise that switchboard grows with
-// every country and every ladder step. This file is the Jacardi family.
+// Education
+//   load_education_lookup_table       education_lookup.csv                 O(1) age x gender
+//   load_education_draw_at_19_table   education_draw_at_19_*.csv           O(1) year x gender
+//   load_education_upgrade_table      education_upgrade_transitions_*.csv  O(1) year x age x gender
 //
-// Reading a CSV happens once, at startup. The cost below is the lookup the
-// simulation does afterwards, per person, not the cost of reading the file.
+// Employment
+//   load_employment_static_tables     employment_static_coefs.csv          O(categories) score
+//   load_employment_static_tables     employment_4cat_recode.csv           O(1) array index
+//   load_optional_employment_yearly   employment_yearly_*.csv              O(factors) per From
 //
-// | Function                         | CSV                                      | Lookup after load
-// | | -------------------------------- | ---------------------------------------- |
-// ---------------------- | | load_education_lookup_table      | education_lookup.csv | O(1) age ×
-// gender      | | load_education_draw_at_19_table  | education_draw_at_19_*.csv               |
-// O(1) year × gender     | | load_education_upgrade_table     | education_upgrade_transitions_*.csv
-// | O(1) year×age×gender×from | | load_employment_static_tables    | employment_static_coefs.csv |
-// O(categories) score    | |                                  | employment_4cat_recode.csv | O(1)
-// array index       | | load_optional_health_literacy    | hl_coefs.csv | O(1) baked numbers     |
-// |                                  | hl_age_part.csv                          | O(1) array index
-// | |                                  | hl_education_map.csv                     | O(1) array
-// index       | |                                  | hl_residual_table.csv                    |
-// O(1) band×group×slot   | |                                  | hl_education_change.csv | O(1)
-// from×to           | | load_optional_employment_yearly  | employment_yearly_*.csv | O(factors) per
-// From    | | load_optional_mother_start       | mother_group start CSV                   | O(1)
-// age × gender      | | load_optional_mother_newborn     | mother_group newborn CSV | O(1) year ×
-// gender     | | attach_mother_education          | draw_at_19 / upgrades by mother          | O(1)
-// year×gender×group |
+// Health literacy
+//   load_optional_health_literacy     hl_coefs.csv                         O(1) baked numbers
+//   load_optional_health_literacy     hl_age_part.csv                      O(1) array index
+//   load_optional_health_literacy     hl_education_map.csv                 O(1) array index
+//   load_optional_health_literacy     hl_residual_table.csv                O(1) band x group x slot
+//   load_optional_health_literacy     hl_education_change.csv              O(1) from x to
 //
-// load_optional_physical_activity   | pa_coefs.csv                             | O(1) baked numbers
-//                                    | pa_age_sex_part.csv                      | O(1) age × gender
-// load_optional_bmi                  | bmi_coefs.csv                            | O(1) baked
-// numbers
-//                                    | bmi_age_sex_part.csv                     | O(1) age × gender
-//                                    | bmi_deviation_table.csv                  | O(1) walk of 19
-//                                    points
+// Mother group and by-mother education
+//   load_optional_mother_start        mother_group start CSV               O(1) age x gender
+//   load_optional_mother_newborn      mother_group newborn CSV             O(1) year x gender
+//   attach_mother_education           by-mother draw and upgrades          O(1) year x gender x group
 //
-// load_jacardi_risk_model_definition wires the start-year model.
-// load_jacardi_update_risk_model_definition wires the yearly model.
-// Both are called from load_risk_model_definition in model_parser.cpp.
+// Physical activity, then BMI
+//   load_optional_physical_activity   pa_coefs.csv                         O(1) baked numbers
+//   load_optional_physical_activity   pa_age_sex_part.csv                  O(1) age x gender
+//   load_optional_bmi                 bmi_coefs.csv                        O(1) baked numbers
+//   load_optional_bmi                 bmi_age_sex_part.csv                 O(1) age x gender
+//   load_optional_bmi                 bmi_deviation_table.csv              O(1) walk of 19 points
+//
+// load_jacardi_risk_model_definition is the start year.
+// load_jacardi_update_risk_model_definition is every later year.
+// model_parser.cpp calls both from load_risk_model_definition.
 
 namespace hgps::input {
 namespace {
