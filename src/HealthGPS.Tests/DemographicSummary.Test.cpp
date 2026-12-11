@@ -166,6 +166,7 @@ TEST(DemographicSummary, ModuleLoadSummaryBox) {
     // MAHIMA: No HLS in the mapping and no Jacardi tables, so the box stays absent.
     EXPECT_EQ(output.find("HLS assignment"), std::string::npos);
     EXPECT_EQ(output.find("Physical activity assignment"), std::string::npos);
+    EXPECT_EQ(output.find("BMI assignment"), std::string::npos);
     EXPECT_EQ(
         count_occurrences(output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"), 2u);
 }

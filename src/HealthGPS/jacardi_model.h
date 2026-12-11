@@ -1,5 +1,6 @@
 #pragma once
 
+#include "jacardi_bmi.h"
 #include "jacardi_education_lifecycle.h"
 #include "jacardi_employment_static.h"
 #include "jacardi_employment_yearly.h"
@@ -16,7 +17,8 @@ namespace hgps {
 /// MAHIMA: JACARDI static / init pathway (`ModelName`: JacardiModel).
 /// Opt-in ladder: Education and/or Employment. Employment runs after Education.
 /// Health literacy, when loaded, runs after Employment. Physical activity, when loaded,
-/// runs after health literacy. It is days 0–7, not a disease risk factor. Mother group is drawn
+/// runs after health literacy. It is days 0–7, not a disease risk factor. BMI, when
+/// loaded, runs after activity and is a disease risk factor. Mother group is drawn
 /// first for ages 0–18 and does not change the Part A education lookup. Yearly duration shares,
 /// when loaded, label Unemployed people after the start employment draw.
 class JacardiModel final : public RiskFactorModel {
@@ -29,7 +31,8 @@ class JacardiModel final : public RiskFactorModel {
                  std::shared_ptr<const HealthLiteracyTables> health_literacy = nullptr,
                  std::shared_ptr<const MotherGroupTables> mother = nullptr,
                  std::shared_ptr<const EmploymentYearlyTables> yearly = nullptr,
-                 std::shared_ptr<const PhysicalActivityTables> physical_activity = nullptr);
+                 std::shared_ptr<const PhysicalActivityTables> physical_activity = nullptr,
+                 std::shared_ptr<const BmiTables> bmi = nullptr);
 
     RiskFactorModelType type() const noexcept override;
     std::string name() const noexcept override;
@@ -46,6 +49,7 @@ class JacardiModel final : public RiskFactorModel {
     void apply_hls_first(Person &person, Random &rng) const;
     void apply_start_duration(Person &person, Random &rng) const;
     void apply_physical_activity(Person &person, Random &rng) const;
+    void apply_bmi(Person &person, Random &rng) const;
 
     std::shared_ptr<const EducationLifecycleTables> education_;
     std::shared_ptr<const EmploymentStaticTables> employment_;
@@ -53,6 +57,7 @@ class JacardiModel final : public RiskFactorModel {
     std::shared_ptr<const MotherGroupTables> mother_;
     std::shared_ptr<const EmploymentYearlyTables> yearly_;
     std::shared_ptr<const PhysicalActivityTables> physical_activity_;
+    std::shared_ptr<const BmiTables> bmi_;
 };
 
 class JacardiModelDefinition final : public RiskFactorModelDefinition {
@@ -62,7 +67,8 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
                            std::shared_ptr<HealthLiteracyTables> health_literacy = nullptr,
                            std::shared_ptr<MotherGroupTables> mother = nullptr,
                            std::shared_ptr<EmploymentYearlyTables> yearly = nullptr,
-                           std::shared_ptr<PhysicalActivityTables> physical_activity = nullptr);
+                           std::shared_ptr<PhysicalActivityTables> physical_activity = nullptr,
+                           std::shared_ptr<BmiTables> bmi = nullptr);
 
     std::unique_ptr<RiskFactorModel> create_model() const override;
 
@@ -82,6 +88,9 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
         return physical_activity_ && physical_activity_->ready();
     }
 
+    /// MAHIMA: True when the bmi_ehis CSVs were loaded. BMI is a disease risk factor.
+    bool has_bmi() const noexcept { return bmi_ && bmi_->ready(); }
+
   private:
     std::shared_ptr<EducationLifecycleTables> education_;
     std::shared_ptr<EmploymentStaticTables> employment_;
@@ -89,6 +98,7 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
     std::shared_ptr<MotherGroupTables> mother_;
     std::shared_ptr<EmploymentYearlyTables> yearly_;
     std::shared_ptr<PhysicalActivityTables> physical_activity_;
+    std::shared_ptr<BmiTables> bmi_;
 };
 
 } // namespace hgps

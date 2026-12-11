@@ -176,6 +176,29 @@ bool repository_has_physical_activity_tables(const hgps::Repository &repository)
                repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
 }
 
+// MAHIMA: BMI tables live only on the two Jacardi definitions. France and FINCH do not
+// grow a BMI line from this cast.
+bool definition_assigns_bmi(const hgps::RiskFactorModelDefinition *definition) {
+    if (definition == nullptr) {
+        return false;
+    }
+    if (const auto *init_model = dynamic_cast<const hgps::JacardiModelDefinition *>(definition)) {
+        return init_model->has_bmi();
+    }
+    if (const auto *update_model =
+            dynamic_cast<const hgps::JacardiModelUpdateDefinition *>(definition)) {
+        return update_model->has_bmi();
+    }
+    return false;
+}
+
+bool repository_has_bmi_tables(const hgps::Repository &repository) {
+    return definition_assigns_bmi(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Static)) ||
+           definition_assigns_bmi(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
+}
+
 struct DemographicModuleLoadSummary {
     std::string country;
     bool region_required{false};
@@ -197,6 +220,8 @@ struct DemographicModuleLoadSummary {
     bool hls_enabled{false};
     // MAHIMA: Days 0–7, printed only when this run will assign them. Not a disease risk factor.
     bool physical_activity_enabled{false};
+    // MAHIMA: BMI is a disease risk factor. Print the box only when this run assigns it.
+    bool bmi_enabled{false};
 };
 
 void print_demographic_module_load_summary(const DemographicModuleLoadSummary &summary) {
@@ -275,6 +300,15 @@ void print_demographic_module_load_summary(const DemographicModuleLoadSummary &s
             "  Status             : enabled (days 0-7 via JacardiModel / JacardiModelUpdate)");
     }
 
+    // MAHIMA: BMI follows activity. It is a disease risk factor. The wording is not the
+    // education/employment/HLS lifecycle sentence.
+    if (summary.bmi_enabled) {
+        print_demographic_box_section("BMI assignment");
+        print_demographic_box_row(
+            "  Status             : enabled (risk factor, kg/m2, via JacardiModel / "
+            "JacardiModelUpdate)");
+    }
+
     print_demographic_border();
     std::fflush(stdout);
 }
@@ -294,6 +328,7 @@ struct DemographicPopulationInitSummary {
     // MAHIMA: Same decision as the module-load box. Not a second policy.
     bool hls_enabled{false};
     bool physical_activity_enabled{false};
+    bool bmi_enabled{false};
 };
 
 void print_demographic_population_init_summary(const DemographicPopulationInitSummary &summary) {
@@ -349,6 +384,10 @@ void print_demographic_population_init_summary(const DemographicPopulationInitSu
     if (summary.physical_activity_enabled) {
         print_demographic_box_row(
             "  Physical activity  : enabled (days 0-7, not a disease risk factor)");
+    }
+
+    if (summary.bmi_enabled) {
+        print_demographic_box_row("  BMI                : enabled (risk factor, kg/m2)");
     }
 
     print_demographic_border();
@@ -489,6 +528,7 @@ void DemographicModule::initialise_population(RuntimeContext &context) {
     // same bit the module-load box used, so the two summaries cannot disagree.
     init_summary.hls_enabled = hls_assignment_enabled_;
     init_summary.physical_activity_enabled = physical_activity_assignment_enabled_;
+    init_summary.bmi_enabled = bmi_assignment_enabled_;
     print_demographic_population_init_summary(init_summary);
     for (auto entry_count = 1; auto &entry : age_gender_dist) {
         auto num_males = static_cast<int>(std::round(pop_size * entry.second.males));
@@ -1002,6 +1042,10 @@ void DemographicModule::set_physical_activity_assignment_enabled(bool enabled) n
     physical_activity_assignment_enabled_ = enabled;
 }
 
+void DemographicModule::set_bmi_assignment_enabled(bool enabled) noexcept {
+    bmi_assignment_enabled_ = enabled;
+}
+
 void DemographicModule::set_ethnicity_prevalence(
     const std::map<core::Identifier,
                    std::map<core::Gender, std::map<std::string, std::map<std::string, double>>>>
@@ -1076,6 +1120,10 @@ std::unique_ptr<DemographicModule> build_population_module(Repository &repositor
                                   repository_has_physical_activity_tables(repository);
     load_summary.physical_activity_enabled = activity_enabled;
     demographic_module->set_physical_activity_assignment_enabled(activity_enabled);
+    const bool bmi_enabled =
+        mapping_lists_factor(config.risk_mapping(), "BMI") || repository_has_bmi_tables(repository);
+    load_summary.bmi_enabled = bmi_enabled;
+    demographic_module->set_bmi_assignment_enabled(bmi_enabled);
 
     const auto &region_data = repository.get_region_prevalence();
     if (!region_data.empty()) {
