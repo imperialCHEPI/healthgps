@@ -6,6 +6,7 @@
 #include "HealthGPS.Core/column.h"
 #include "HealthGPS.Core/exception.h"
 #include "HealthGPS.Core/scoped_timer.h"
+#include "HealthGPS/jacardi_bmi.h"
 #include "HealthGPS/jacardi_education_lifecycle.h"
 #include "HealthGPS/jacardi_employment_static.h"
 #include "HealthGPS/jacardi_employment_yearly.h"
@@ -33,39 +34,43 @@
 #define MEASURE_FUNCTION()
 #endif
 
-// MAHIMA: Slovenia CSV loaders live here, not in model_parser.cpp.
+// MAHIMA: Slovenia CSV loaders live in this file. model_parser.cpp only reads the
+// model name and calls one loader. A CSV is read once at startup. The cost on each
+// line is the per-person lookup after that, not the time spent reading the file.
 //
-// model_parser.cpp is the switchboard: it reads a model name and calls one loader.
-// Each new model family gets its own file, otherwise that switchboard grows with
-// every country and every ladder step. This file is the Jacardi family.
+// Education
+//   load_education_lookup_table       education_lookup.csv                 O(1) age x gender
+//   load_education_draw_at_19_table   education_draw_at_19_*.csv           O(1) year x gender
+//   load_education_upgrade_table      education_upgrade_transitions_*.csv  O(1) year x age x gender
 //
-// Reading a CSV happens once, at startup. The cost below is the lookup the
-// simulation does afterwards, per person, not the cost of reading the file.
+// Employment
+//   load_employment_static_tables     employment_static_coefs.csv          O(categories) score
+//   load_employment_static_tables     employment_4cat_recode.csv           O(1) array index
+//   load_optional_employment_yearly   employment_yearly_*.csv              O(factors) per From
 //
-// | Function                         | CSV                                      | Lookup after load
-// | | -------------------------------- | ---------------------------------------- |
-// ---------------------- | | load_education_lookup_table      | education_lookup.csv | O(1) age ×
-// gender      | | load_education_draw_at_19_table  | education_draw_at_19_*.csv               |
-// O(1) year × gender     | | load_education_upgrade_table     | education_upgrade_transitions_*.csv
-// | O(1) year×age×gender×from | | load_employment_static_tables    | employment_static_coefs.csv |
-// O(categories) score    | |                                  | employment_4cat_recode.csv | O(1)
-// array index       | | load_optional_health_literacy    | hl_coefs.csv | O(1) baked numbers     |
-// |                                  | hl_age_part.csv                          | O(1) array index
-// | |                                  | hl_education_map.csv                     | O(1) array
-// index       | |                                  | hl_residual_table.csv                    |
-// O(1) band×group×slot   | |                                  | hl_education_change.csv | O(1)
-// from×to           | | load_optional_employment_yearly  | employment_yearly_*.csv | O(factors) per
-// From    | | load_optional_mother_start       | mother_group start CSV                   | O(1)
-// age × gender      | | load_optional_mother_newborn     | mother_group newborn CSV | O(1) year ×
-// gender     | | attach_mother_education          | draw_at_19 / upgrades by mother          | O(1)
-// year×gender×group |
+// Health literacy
+//   load_optional_health_literacy     hl_coefs.csv                         O(1) baked numbers
+//   load_optional_health_literacy     hl_age_part.csv                      O(1) array index
+//   load_optional_health_literacy     hl_education_map.csv                 O(1) array index
+//   load_optional_health_literacy     hl_residual_table.csv                O(1) band x group x slot
+//   load_optional_health_literacy     hl_education_change.csv              O(1) from x to
 //
-// load_optional_physical_activity   | pa_coefs.csv                             | O(1) baked numbers
-//                                    | pa_age_sex_part.csv                      | O(1) age × gender
+// Mother group and by-mother education
+//   load_optional_mother_start        mother_group start CSV               O(1) age x gender
+//   load_optional_mother_newborn      mother_group newborn CSV             O(1) year x gender
+//   attach_mother_education           by-mother draw and upgrades          O(1) year x gender x
+//   group
 //
-// load_jacardi_risk_model_definition wires the start-year model.
-// load_jacardi_update_risk_model_definition wires the yearly model.
-// Both are called from load_risk_model_definition in model_parser.cpp.
+// Physical activity, then BMI
+//   load_optional_physical_activity   pa_coefs.csv                         O(1) baked numbers
+//   load_optional_physical_activity   pa_age_sex_part.csv                  O(1) age x gender
+//   load_optional_bmi                 bmi_coefs.csv                        O(1) baked numbers
+//   load_optional_bmi                 bmi_age_sex_part.csv                 O(1) age x gender
+//   load_optional_bmi                 bmi_deviation_table.csv              O(1) walk of 19 points
+//
+// load_jacardi_risk_model_definition is the start year.
+// load_jacardi_update_risk_model_definition is every later year.
+// model_parser.cpp calls both from load_risk_model_definition.
 
 namespace hgps::input {
 namespace {
@@ -808,6 +813,116 @@ load_optional_physical_activity(const nlohmann::json &opt, const std::filesystem
     return tables;
 }
 
+// MAHIMA: Split out of load_optional_bmi. One loop over the coefficient rows was enough
+// to push that function over clang-tidy's complexity limit of 25. The numbers stored
+// here are the mean equation and the spread equation. StdError is not read.
+void store_bmi_coefficients(hgps::BmiTables &tables, const nlohmann::json &node,
+                            const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["coefficients"], root_path));
+    std::unordered_map<std::string, double> mean;
+    std::unordered_map<std::string, double> spread;
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto equation = std::any_cast<std::string>(csv.column("Equation").value(i));
+        const auto factor = std::any_cast<std::string>(csv.column("Factor").value(i));
+        const auto coefficient = std::any_cast<double>(csv.column("Coefficient").value(i));
+        if (equation != "mean" && equation != "spread") {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI: unknown equation '{}'", equation)};
+        }
+        auto &dest = equation == "mean" ? mean : spread;
+        if (!dest.emplace(factor, coefficient).second) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI: duplicate {} factor '{}'", equation, factor)};
+        }
+    }
+    tables.set_coefficients(mean, spread);
+    note_stored_csv("BMI coefficients", node["coefficients"]);
+}
+
+// MAHIMA: Age-sex curves for the mean and the spread. Ages 19–100, both sexes. One
+// array index later, so this check runs once at load.
+void store_bmi_age_sex(hgps::BmiTables &tables, const nlohmann::json &node,
+                       const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["age_sex_part"], root_path));
+    std::array<std::array<double, 2>, hgps::BmiTables::age_row_cap + 1> mean{};
+    std::array<std::array<double, 2>, hgps::BmiTables::age_row_cap + 1> spread{};
+    std::array<std::array<bool, 2>, hgps::BmiTables::age_row_cap + 1> present{};
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto age = std::any_cast<int>(csv.column("age").value(i));
+        const auto gender = std::any_cast<int>(csv.column("gender").value(i));
+        if (age < 0 || std::cmp_greater(age, hgps::BmiTables::age_row_cap) ||
+            (gender != 0 && gender != 1)) {
+            throw hgps::core::HgpsException{fmt::format(
+                "JACARDI BMI age-sex part: age {} gender {} out of range", age, gender)};
+        }
+        const auto row = static_cast<std::size_t>(age);
+        const auto sex = static_cast<std::size_t>(gender);
+        if (present[row][sex]) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI age-sex part: duplicate age {} gender {}", age, gender)};
+        }
+        mean[row][sex] = std::any_cast<double>(csv.column("AgeSexPart_mean").value(i));
+        spread[row][sex] = std::any_cast<double>(csv.column("AgeSexPart_spread").value(i));
+        present[row][sex] = true;
+    }
+    tables.set_age_sex(mean, spread, present);
+    note_stored_csv("BMI age-sex part", node["age_sex_part"]);
+}
+
+// MAHIMA: Nineteen probability points for each sex. The person loop walks this fixed
+// list, so the load only checks that each point fits and the sex is 0 or 1.
+void store_bmi_deviation(hgps::BmiTables &tables, const nlohmann::json &node,
+                         const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["deviation_table"], root_path));
+    std::array<std::array<double, hgps::BmiTables::max_deviation_points>, 2> prob{};
+    std::array<std::array<double, hgps::BmiTables::max_deviation_points>, 2> value{};
+    std::array<std::size_t, 2> count{};
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto gender = std::any_cast<int>(csv.column("gender").value(i));
+        if (gender != 0 && gender != 1) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI deviation: gender {} is not 0 or 1", gender)};
+        }
+        const auto slot = static_cast<std::size_t>(gender);
+        if (count[slot] >= hgps::BmiTables::max_deviation_points) {
+            throw hgps::core::HgpsException{"JACARDI BMI deviation: too many points"};
+        }
+        prob[slot][count[slot]] = std::any_cast<double>(csv.column("prob").value(i));
+        value[slot][count[slot]] = std::any_cast<double>(csv.column("value").value(i));
+        ++count[slot];
+    }
+    tables.set_deviation(0, prob[0], value[0], count[0]);
+    tables.set_deviation(1, prob[1], value[1], count[1]);
+    note_stored_csv("BMI deviation table", node["deviation_table"]);
+}
+
+// MAHIMA: bmi_ehis. Same three files on the start model and the yearly model. After
+// load, a person-year is two linear scores, one exp, one normal CDF, and a walk of the
+// 19 deviation points. bmi_check.csv is not a slot. The three store_* helpers exist so
+// this function stays under clang-tidy's complexity limit. Each helper is one file.
+std::shared_ptr<hgps::BmiTables> load_optional_bmi(const nlohmann::json &opt,
+                                                   const std::filesystem::path &root_path) {
+    if (!opt.contains("BMI") || !opt["BMI"].contains("deviation_table")) {
+        return nullptr;
+    }
+    const auto &node = opt["BMI"];
+    if (node.contains("method") && node["method"].get<std::string>() != "bmi_ehis") {
+        throw hgps::core::HgpsException{fmt::format("JACARDI BMI method '{}' is not bmi_ehis",
+                                                    node["method"].get<std::string>())};
+    }
+    for (const char *slot : {"coefficients", "age_sex_part", "deviation_table"}) {
+        if (!node.contains(slot)) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI BMI requires the '{}' CSV slot", slot)};
+        }
+    }
+    auto tables = std::make_shared<hgps::BmiTables>();
+    store_bmi_coefficients(*tables, node, root_path);
+    store_bmi_age_sex(*tables, node, root_path);
+    store_bmi_deviation(*tables, node, root_path);
+    return tables;
+}
+
 } // namespace
 
 // MAHIMA: JacardiModel, the start year. Education lookup, static employment, and HLS
@@ -823,14 +938,15 @@ load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuratio
     auto mother = load_optional_mother_start(opt, config.root_path);
     auto yearly = load_optional_employment_yearly(opt, config.root_path);
     auto activity = load_optional_physical_activity(opt, config.root_path);
+    auto bmi = load_optional_bmi(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModel requires Education and/or Employment CSV slots"};
     }
-    // MAHIMA: Pointer order is education, employment, HLS, mother group, yearly duration, activity.
+    // MAHIMA: Pointer order is education, employment, HLS, mother, yearly, activity, BMI.
     return std::make_unique<hgps::JacardiModelDefinition>(
         std::move(education), std::move(employment), std::move(health_literacy), std::move(mother),
-        std::move(yearly), std::move(activity));
+        std::move(yearly), std::move(activity), std::move(bmi));
 }
 
 // MAHIMA: JacardiModelUpdate, every later year. Education Part B (including the
@@ -848,15 +964,15 @@ load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Confi
     auto yearly = load_optional_employment_yearly(opt, config.root_path);
     auto mother = load_optional_mother_newborn(opt, config.root_path);
     auto activity = load_optional_physical_activity(opt, config.root_path);
+    auto bmi = load_optional_bmi(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModelUpdate requires Education and/or Employment CSV slots"};
     }
-    // MAHIMA: Pointer order is education, employment, HLS, yearly transitions, newborn mother,
-    // activity.
+    // MAHIMA: Pointer order is education, employment, HLS, yearly, mother, activity, BMI.
     return std::make_unique<hgps::JacardiModelUpdateDefinition>(
         std::move(education), std::move(employment), std::move(health_literacy), std::move(yearly),
-        std::move(mother), std::move(activity));
+        std::move(mother), std::move(activity), std::move(bmi));
 }
 
 } // namespace hgps::input
