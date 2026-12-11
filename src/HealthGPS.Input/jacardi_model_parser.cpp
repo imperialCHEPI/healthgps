@@ -58,7 +58,8 @@
 // Mother group and by-mother education
 //   load_optional_mother_start        mother_group start CSV               O(1) age x gender
 //   load_optional_mother_newborn      mother_group newborn CSV             O(1) year x gender
-//   attach_mother_education           by-mother draw and upgrades          O(1) year x gender x group
+//   attach_mother_education           by-mother draw and upgrades          O(1) year x gender x
+//   group
 //
 // Physical activity, then BMI
 //   load_optional_physical_activity   pa_coefs.csv                         O(1) baked numbers
