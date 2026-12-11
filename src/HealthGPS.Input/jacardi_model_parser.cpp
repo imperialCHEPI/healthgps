@@ -13,6 +13,7 @@
 #include "HealthGPS/jacardi_model.h"
 #include "HealthGPS/jacardi_model_update.h"
 #include "HealthGPS/jacardi_mother_group.h"
+#include "HealthGPS/jacardi_physical_activity.h"
 
 #include <fmt/color.h>
 #include <fmt/format.h>
@@ -58,6 +59,9 @@
 // age × gender      | | load_optional_mother_newborn     | mother_group newborn CSV | O(1) year ×
 // gender     | | attach_mother_education          | draw_at_19 / upgrades by mother          | O(1)
 // year×gender×group |
+//
+// load_optional_physical_activity   | pa_coefs.csv                             | O(1) baked numbers
+//                                    | pa_age_sex_part.csv                      | O(1) age × gender
 //
 // load_jacardi_risk_model_definition wires the start-year model.
 // load_jacardi_update_risk_model_definition wires the yearly model.
@@ -730,6 +734,80 @@ void attach_mother_education(hgps::EducationLifecycleTables &education, const nl
     }
 }
 
+// MAHIMA: pa_ehis. Same two files on the start model and the yearly model. After load,
+// a person-year is two linear scores and seven logistic calls. The coefficients are
+// plain doubles. The age-sex sheet is one array index per equation. pa_check.csv is
+// not a slot. Physical activity has no relative-risk file.
+std::shared_ptr<hgps::PhysicalActivityTables>
+load_optional_physical_activity(const nlohmann::json &opt, const std::filesystem::path &root_path) {
+    if (!opt.contains("PhysicalActivity") || !opt["PhysicalActivity"].contains("age_sex_part")) {
+        return nullptr;
+    }
+    const auto &node = opt["PhysicalActivity"];
+    if (node.contains("method") && node["method"].get<std::string>() != "pa_ehis") {
+        throw hgps::core::HgpsException{
+            fmt::format("JACARDI physical activity method '{}' is not pa_ehis",
+                        node["method"].get<std::string>())};
+    }
+    if (!node.contains("coefficients")) {
+        throw hgps::core::HgpsException{
+            "JACARDI physical activity requires the 'coefficients' CSV slot"};
+    }
+    auto tables = std::make_shared<hgps::PhysicalActivityTables>();
+    {
+        const auto csv = load_datatable_from_csv(get_file_info(node["coefficients"], root_path));
+        std::unordered_map<std::string, double> active;
+        std::unordered_map<std::string, double> days_active;
+        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+            const auto equation = std::any_cast<std::string>(csv.column("Equation").value(i));
+            const auto factor = std::any_cast<std::string>(csv.column("Factor").value(i));
+            const auto coefficient = std::any_cast<double>(csv.column("Coefficient").value(i));
+            if (equation != "active" && equation != "days_active") {
+                throw hgps::core::HgpsException{
+                    fmt::format("JACARDI physical activity: unknown equation '{}'", equation)};
+            }
+            auto &dest = equation == "active" ? active : days_active;
+            if (!dest.emplace(factor, coefficient).second) {
+                throw hgps::core::HgpsException{fmt::format(
+                    "JACARDI physical activity: duplicate {} factor '{}'", equation, factor)};
+            }
+        }
+        tables->set_coefficients(active, days_active);
+        note_stored_csv("Physical activity coefficients", node["coefficients"]);
+    }
+    {
+        const auto csv = load_datatable_from_csv(get_file_info(node["age_sex_part"], root_path));
+        std::array<std::array<double, 2>, hgps::PhysicalActivityTables::age_row_cap + 1> active{};
+        std::array<std::array<double, 2>, hgps::PhysicalActivityTables::age_row_cap + 1>
+            days_active{};
+        std::array<std::array<bool, 2>, hgps::PhysicalActivityTables::age_row_cap + 1> present{};
+        for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+            const auto age = std::any_cast<int>(csv.column("age").value(i));
+            const auto gender = std::any_cast<int>(csv.column("gender").value(i));
+            if (age < 0 || std::cmp_greater(age, hgps::PhysicalActivityTables::age_row_cap) ||
+                (gender != 0 && gender != 1)) {
+                throw hgps::core::HgpsException{fmt::format(
+                    "JACARDI physical activity age-sex part: age {} gender {} out of range", age,
+                    gender)};
+            }
+            const auto row = static_cast<std::size_t>(age);
+            const auto sex = static_cast<std::size_t>(gender);
+            if (present[row][sex]) {
+                throw hgps::core::HgpsException{fmt::format(
+                    "JACARDI physical activity age-sex part: duplicate age {} gender {}", age,
+                    gender)};
+            }
+            active[row][sex] = std::any_cast<double>(csv.column("AgeSexPart_active").value(i));
+            days_active[row][sex] =
+                std::any_cast<double>(csv.column("AgeSexPart_days_active").value(i));
+            present[row][sex] = true;
+        }
+        tables->set_age_sex(active, days_active, present);
+        note_stored_csv("Physical activity age-sex part", node["age_sex_part"]);
+    }
+    return tables;
+}
+
 } // namespace
 
 // MAHIMA: JacardiModel, the start year. Education lookup, static employment, and HLS
@@ -744,14 +822,15 @@ load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuratio
     auto health_literacy = load_optional_health_literacy(opt, config.root_path);
     auto mother = load_optional_mother_start(opt, config.root_path);
     auto yearly = load_optional_employment_yearly(opt, config.root_path);
+    auto activity = load_optional_physical_activity(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModel requires Education and/or Employment CSV slots"};
     }
-    // MAHIMA: Pointer order is education, employment, HLS, mother group, yearly duration.
+    // MAHIMA: Pointer order is education, employment, HLS, mother group, yearly duration, activity.
     return std::make_unique<hgps::JacardiModelDefinition>(
         std::move(education), std::move(employment), std::move(health_literacy), std::move(mother),
-        std::move(yearly));
+        std::move(yearly), std::move(activity));
 }
 
 // MAHIMA: JacardiModelUpdate, every later year. Education Part B (including the
@@ -768,14 +847,16 @@ load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Confi
     auto health_literacy = load_optional_health_literacy(opt, config.root_path);
     auto yearly = load_optional_employment_yearly(opt, config.root_path);
     auto mother = load_optional_mother_newborn(opt, config.root_path);
+    auto activity = load_optional_physical_activity(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModelUpdate requires Education and/or Employment CSV slots"};
     }
-    // MAHIMA: Pointer order is education, employment, HLS, yearly transitions, newborn mother.
+    // MAHIMA: Pointer order is education, employment, HLS, yearly transitions, newborn mother,
+    // activity.
     return std::make_unique<hgps::JacardiModelUpdateDefinition>(
         std::move(education), std::move(employment), std::move(health_literacy), std::move(yearly),
-        std::move(mother));
+        std::move(mother), std::move(activity));
 }
 
 } // namespace hgps::input

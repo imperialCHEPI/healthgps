@@ -42,6 +42,7 @@ target_sources(
             "JacardiMotherGroup.Test.cpp"
             "JacardiModel.Test.cpp"
             "JacardiHealthLiteracy.Test.cpp"
+            "JacardiPhysicalActivity.Test.cpp"
             "CostOfDiseaseSchema.Test.cpp"
             "SchemaUri.Test.cpp"
             "LifeTable.Test.cpp"

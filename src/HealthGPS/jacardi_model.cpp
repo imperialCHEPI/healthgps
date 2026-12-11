@@ -170,10 +170,11 @@ JacardiModel::JacardiModel(std::shared_ptr<const EducationLifecycleTables> educa
                            std::shared_ptr<const EmploymentStaticTables> employment,
                            std::shared_ptr<const HealthLiteracyTables> health_literacy,
                            std::shared_ptr<const MotherGroupTables> mother,
-                           std::shared_ptr<const EmploymentYearlyTables> yearly)
+                           std::shared_ptr<const EmploymentYearlyTables> yearly,
+                           std::shared_ptr<const PhysicalActivityTables> physical_activity)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, mother_{std::move(mother)},
-      yearly_{std::move(yearly)} {
+      yearly_{std::move(yearly)}, physical_activity_{std::move(physical_activity)} {
     // MAHIMA: At least one ladder step must be configured (schema is opt-in per step).
     const bool has_edu = education_ && education_->has_lookup();
     const bool has_emp =
@@ -255,10 +256,20 @@ void JacardiModel::apply_start_duration(Person &person, Random &rng) const {
     set_person_unemployment_duration(person, EmploymentYearlyTables::missing);
 }
 
+void JacardiModel::apply_physical_activity(Person &person, Random &rng) const {
+    // MAHIMA: After HLS, so a person aged 19 or older already has HlDev. Under 19 this
+    // writes the placeholder 0 and does not draw PaU. The days are not a disease risk
+    // factor. BMI will read them later, and must ignore the under-19 placeholder.
+    if (!physical_activity_ || !physical_activity_->ready()) {
+        return;
+    }
+    assign_person_physical_activity(person, *physical_activity_, rng);
+}
+
 void JacardiModel::generate_risk_factors(RuntimeContext &context) {
     // MAHIMA: Part A for everyone at start (serial: shared Random is not thread-safe).
-    // Order is mother group, education, employment, HLS, then duration. Duration is an
-    // employment label. The HLS draw stores HlDev, the gap physical activity will read.
+    // Order is mother group, education, employment, HLS, duration, then physical activity.
+    // Duration is an employment label. The HLS draw stores HlDev, which activity reads.
     auto &rng = context.random();
     for (auto &person : context.population()) {
         if (!person.is_active()) {
@@ -272,6 +283,7 @@ void JacardiModel::generate_risk_factors(RuntimeContext &context) {
         apply_employment_part_a(person, rng);
         apply_hls_first(person, rng);
         apply_start_duration(person, rng);
+        apply_physical_activity(person, rng);
     }
     print_start_assignment_sample(context);
 }
@@ -286,14 +298,10 @@ void JacardiModel::update_risk_factors(RuntimeContext &context) {
         if (education_ && education_->has_lookup() && !person_has_education(person)) {
             apply_education_part_a(person, rng);
         }
-        // MAHIMA: Do not draw employment or HLS here. JacardiModelUpdate runs next and
-        // replaces age-19 education with the year×gender draw (and the by-mother table
-        // when the person has a mother group). Employment and HLS must see that education,
-        // not the lookup value this fill would have used. Drawing employment here would
-        // also leave a status that the yearly step would then transition in the same year
-        // as the first draw. Leaving the status missing lets the update model do the first
-        // static draw after education, and stop. The first HLS draw for someone turning 19
-        // happens there too, after employment.
+        // MAHIMA: Do not draw employment, HLS, or physical activity here. JacardiModelUpdate
+        // runs next and replaces age-19 education with the year×gender draw. Employment,
+        // HLS, and activity must see that education. The first draws for someone turning
+        // 19 happen there, after employment.
     }
 }
 
@@ -301,15 +309,17 @@ JacardiModelDefinition::JacardiModelDefinition(
     std::shared_ptr<EducationLifecycleTables> education,
     std::shared_ptr<EmploymentStaticTables> employment,
     std::shared_ptr<HealthLiteracyTables> health_literacy,
-    std::shared_ptr<MotherGroupTables> mother, std::shared_ptr<EmploymentYearlyTables> yearly)
+    std::shared_ptr<MotherGroupTables> mother, std::shared_ptr<EmploymentYearlyTables> yearly,
+    std::shared_ptr<PhysicalActivityTables> physical_activity)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, mother_{std::move(mother)},
-      yearly_{std::move(yearly)} {}
+      yearly_{std::move(yearly)}, physical_activity_{std::move(physical_activity)} {}
 
 std::unique_ptr<RiskFactorModel> JacardiModelDefinition::create_model() const {
-    // MAHIMA: Every pointer is forwarded. Null HLS, mother, or yearly means that step is off.
+    // MAHIMA: Every pointer is forwarded. Null HLS, mother, yearly, or activity means that step is
+    // off.
     return std::make_unique<JacardiModel>(education_, employment_, health_literacy_, mother_,
-                                          yearly_);
+                                          yearly_, physical_activity_);
 }
 
 } // namespace hgps
