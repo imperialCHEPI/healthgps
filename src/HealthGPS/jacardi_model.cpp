@@ -1,6 +1,7 @@
 #include "jacardi_model.h"
 
 #include "HealthGPS.Core/exception.h"
+#include "population.h"
 #include "runtime_context.h"
 
 #include <algorithm>
