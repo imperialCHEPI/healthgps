@@ -199,6 +199,52 @@ bool repository_has_bmi_tables(const hgps::Repository &repository) {
                repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
 }
 
+// MAHIMA: Medication tables live only on the two Jacardi definitions. The value is 0 or 1
+// and is not a disease risk factor. France and FINCH do not grow a medication line.
+bool definition_assigns_medication(const hgps::RiskFactorModelDefinition *definition) {
+    if (definition == nullptr) {
+        return false;
+    }
+    if (const auto *init_model = dynamic_cast<const hgps::JacardiModelDefinition *>(definition)) {
+        return init_model->has_medication();
+    }
+    if (const auto *update_model =
+            dynamic_cast<const hgps::JacardiModelUpdateDefinition *>(definition)) {
+        return update_model->has_medication();
+    }
+    return false;
+}
+
+bool repository_has_medication_tables(const hgps::Repository &repository) {
+    return definition_assigns_medication(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Static)) ||
+           definition_assigns_medication(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
+}
+
+// MAHIMA: SBP tables live only on the two Jacardi definitions. The stored pressure is a
+// disease risk factor. France and FINCH do not grow an SBP line.
+bool definition_assigns_sbp(const hgps::RiskFactorModelDefinition *definition) {
+    if (definition == nullptr) {
+        return false;
+    }
+    if (const auto *init_model = dynamic_cast<const hgps::JacardiModelDefinition *>(definition)) {
+        return init_model->has_sbp();
+    }
+    if (const auto *update_model =
+            dynamic_cast<const hgps::JacardiModelUpdateDefinition *>(definition)) {
+        return update_model->has_sbp();
+    }
+    return false;
+}
+
+bool repository_has_sbp_tables(const hgps::Repository &repository) {
+    return definition_assigns_sbp(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Static)) ||
+           definition_assigns_sbp(
+               repository.find_risk_factor_model_definition(hgps::RiskFactorModelType::Dynamic));
+}
+
 struct DemographicModuleLoadSummary {
     std::string country;
     bool region_required{false};
@@ -222,6 +268,10 @@ struct DemographicModuleLoadSummary {
     bool physical_activity_enabled{false};
     // MAHIMA: BMI is a disease risk factor. Print the box only when this run assigns it.
     bool bmi_enabled{false};
+    // MAHIMA: Medication is 0 or 1. Not a disease risk factor. Print only when assigned.
+    bool medication_enabled{false};
+    // MAHIMA: Final SBP in mmHg. A disease risk factor. Print only when assigned.
+    bool sbp_enabled{false};
 };
 
 void print_demographic_module_load_summary(const DemographicModuleLoadSummary &summary) {
@@ -309,6 +359,22 @@ void print_demographic_module_load_summary(const DemographicModuleLoadSummary &s
             "JacardiModelUpdate)");
     }
 
+    // MAHIMA: Medication follows untreated SBP and changes the stored pressure by 10 mmHg.
+    if (summary.medication_enabled) {
+        print_demographic_box_section("Medication assignment");
+        print_demographic_box_row(
+            "  Status             : enabled (0 or 1, not a disease risk factor, via "
+            "JacardiModel / JacardiModelUpdate)");
+    }
+
+    // MAHIMA: The stored value is the final pressure, after the 10 mmHg subtraction.
+    if (summary.sbp_enabled) {
+        print_demographic_box_section("SBP assignment");
+        print_demographic_box_row(
+            "  Status             : enabled (risk factor, mmHg, via JacardiModel / "
+            "JacardiModelUpdate)");
+    }
+
     print_demographic_border();
     std::fflush(stdout);
 }
@@ -329,6 +395,8 @@ struct DemographicPopulationInitSummary {
     bool hls_enabled{false};
     bool physical_activity_enabled{false};
     bool bmi_enabled{false};
+    bool medication_enabled{false};
+    bool sbp_enabled{false};
 };
 
 void print_demographic_population_init_summary(const DemographicPopulationInitSummary &summary) {
@@ -388,6 +456,15 @@ void print_demographic_population_init_summary(const DemographicPopulationInitSu
 
     if (summary.bmi_enabled) {
         print_demographic_box_row("  BMI                : enabled (risk factor, kg/m2)");
+    }
+
+    if (summary.medication_enabled) {
+        print_demographic_box_row(
+            "  Medication         : enabled (0 or 1, not a disease risk factor)");
+    }
+
+    if (summary.sbp_enabled) {
+        print_demographic_box_row("  SBP                : enabled (risk factor, mmHg)");
     }
 
     print_demographic_border();
@@ -529,6 +606,8 @@ void DemographicModule::initialise_population(RuntimeContext &context) {
     init_summary.hls_enabled = hls_assignment_enabled_;
     init_summary.physical_activity_enabled = physical_activity_assignment_enabled_;
     init_summary.bmi_enabled = bmi_assignment_enabled_;
+    init_summary.medication_enabled = medication_assignment_enabled_;
+    init_summary.sbp_enabled = sbp_assignment_enabled_;
     print_demographic_population_init_summary(init_summary);
     for (auto entry_count = 1; auto &entry : age_gender_dist) {
         auto num_males = static_cast<int>(std::round(pop_size * entry.second.males));
@@ -1046,6 +1125,14 @@ void DemographicModule::set_bmi_assignment_enabled(bool enabled) noexcept {
     bmi_assignment_enabled_ = enabled;
 }
 
+void DemographicModule::set_medication_assignment_enabled(bool enabled) noexcept {
+    medication_assignment_enabled_ = enabled;
+}
+
+void DemographicModule::set_sbp_assignment_enabled(bool enabled) noexcept {
+    sbp_assignment_enabled_ = enabled;
+}
+
 void DemographicModule::set_ethnicity_prevalence(
     const std::map<core::Identifier,
                    std::map<core::Gender, std::map<std::string, std::map<std::string, double>>>>
@@ -1124,6 +1211,15 @@ std::unique_ptr<DemographicModule> build_population_module(Repository &repositor
         mapping_lists_factor(config.risk_mapping(), "BMI") || repository_has_bmi_tables(repository);
     load_summary.bmi_enabled = bmi_enabled;
     demographic_module->set_bmi_assignment_enabled(bmi_enabled);
+    const bool medication_enabled =
+        mapping_lists_factor(config.risk_mapping(), "MedicationAdherence") ||
+        repository_has_medication_tables(repository);
+    load_summary.medication_enabled = medication_enabled;
+    demographic_module->set_medication_assignment_enabled(medication_enabled);
+    const bool sbp_enabled =
+        mapping_lists_factor(config.risk_mapping(), "SBP") || repository_has_sbp_tables(repository);
+    load_summary.sbp_enabled = sbp_enabled;
+    demographic_module->set_sbp_assignment_enabled(sbp_enabled);
 
     const auto &region_data = repository.get_region_prevalence();
     if (!region_data.empty()) {

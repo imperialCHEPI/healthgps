@@ -81,6 +81,12 @@ class DemographicModule final : public SimulationModule {
     /// Default false, so France and FINCH print no BMI line.
     void set_bmi_assignment_enabled(bool enabled) noexcept;
 
+    /// MAHIMA: Medication is 0 or 1 and is not a disease risk factor. Default false.
+    void set_medication_assignment_enabled(bool enabled) noexcept;
+
+    /// MAHIMA: Stored SBP is the final pressure and is a disease risk factor. Default false.
+    void set_sbp_assignment_enabled(bool enabled) noexcept;
+
   private:
     std::map<int, std::map<int, PopulationRecord>> pop_data_;
     LifeTable life_table_;
@@ -107,6 +113,12 @@ class DemographicModule final : public SimulationModule {
 
     /// MAHIMA: Copied from the module-load decision for BMI.
     bool bmi_assignment_enabled_{false};
+
+    /// MAHIMA: Copied from the module-load decision for blood-pressure medication.
+    bool medication_assignment_enabled_{false};
+
+    /// MAHIMA: Copied from the module-load decision for final SBP.
+    bool sbp_assignment_enabled_{false};
 
     void initialise_birth_rates();
 

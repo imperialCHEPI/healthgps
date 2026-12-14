@@ -2,7 +2,7 @@
 
 **Author:** Mahima Ghosh
 
-| [Home](../../index.md) | [Technical docs](../README.md) | [Health literacy](jacardi-slovenia-hls.md) | [Slovenia education](jacardi-slovenia-education.md) |
+| [Home](../../index.md) | [Technical docs](../README.md) | [BMI](jacardi-slovenia-bmi.md) | [Medication and SBP](jacardi-slovenia-sbp-medication.md) |
 
 Partner note: `PHYSICAL_ACTIVITY_ALGORITHM.md` (3 December 2026, text updated 9 December 2026). The days are a whole number 0–7. Physical activity is not a disease risk factor. BMI will read the days. Diseases see activity through BMI and blood pressure. SBP is the blood-pressure risk factor.
 

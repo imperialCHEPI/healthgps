@@ -44,6 +44,7 @@ target_sources(
             "JacardiHealthLiteracy.Test.cpp"
             "JacardiPhysicalActivity.Test.cpp"
             "JacardiBmi.Test.cpp"
+            "JacardiSbpMedication.Test.cpp"
             "CostOfDiseaseSchema.Test.cpp"
             "SchemaUri.Test.cpp"
             "LifeTable.Test.cpp"

@@ -2,7 +2,7 @@
 
 **Author:** Mahima Ghosh
 
-| [Home](../../index.md) | [Technical docs](../README.md) | [Physical activity](jacardi-slovenia-physical-activity.md) | [Health literacy](jacardi-slovenia-hls.md) |
+| [Home](../../index.md) | [Technical docs](../README.md) | [Physical activity](jacardi-slovenia-physical-activity.md) | [Medication and SBP](jacardi-slovenia-sbp-medication.md) |
 
 Partner note: `BMI_ALGORITHM.md` (9 December 2026, smoking removed). BMI is kg/m², the average for similar people plus a personal deviation, clamped to 12–60. It is a disease risk factor. Physical activity is an input and is not itself a risk factor.
 
