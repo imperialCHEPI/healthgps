@@ -11,10 +11,12 @@
 #include "HealthGPS/jacardi_employment_static.h"
 #include "HealthGPS/jacardi_employment_yearly.h"
 #include "HealthGPS/jacardi_health_literacy.h"
+#include "HealthGPS/jacardi_medication.h"
 #include "HealthGPS/jacardi_model.h"
 #include "HealthGPS/jacardi_model_update.h"
 #include "HealthGPS/jacardi_mother_group.h"
 #include "HealthGPS/jacardi_physical_activity.h"
+#include "HealthGPS/jacardi_sbp.h"
 
 #include <fmt/color.h>
 #include <fmt/format.h>
@@ -67,6 +69,14 @@
 //   load_optional_bmi                 bmi_coefs.csv                        O(1) baked numbers
 //   load_optional_bmi                 bmi_age_sex_part.csv                 O(1) age x gender
 //   load_optional_bmi                 bmi_deviation_table.csv              O(1) walk of 19 points
+//
+// Untreated SBP, then medication, then final SBP
+//   load_optional_sbp                 sbp_coefs.csv                        O(1) baked numbers
+//   load_optional_sbp                 sbp_age_sex_part.csv                 O(1) age x gender
+//   load_optional_sbp                 sbp_children_3_17.csv                O(1) age index 3 to 17
+//   load_optional_medication          medication_coefs.csv                 O(1) baked numbers
+//   load_optional_medication          medication_age_sex_part.csv          O(1) age x gender
+//   load_optional_medication          medication_drift.csv                 O(1) three stored rates
 //
 // load_jacardi_risk_model_definition is the start year.
 // load_jacardi_update_risk_model_definition is every later year.
@@ -923,6 +933,209 @@ std::shared_ptr<hgps::BmiTables> load_optional_bmi(const nlohmann::json &opt,
     return tables;
 }
 
+// MAHIMA: One coefficient file. Split from the loader so the slot checks stay under
+// the cognitive-complexity limit. StdError and Note are not read.
+void store_medication_coefficients(hgps::MedicationTables &tables, const nlohmann::json &node,
+                                   const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["coefficients"], root_path));
+    std::unordered_map<std::string, double> coefficients;
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto factor = std::any_cast<std::string>(csv.column("Factor").value(i));
+        if (!coefficients.emplace(factor, std::any_cast<double>(csv.column("Coefficient").value(i)))
+                 .second) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI medication: duplicate factor '{}'", factor)};
+        }
+    }
+    tables.set_coefficients(coefficients);
+    note_stored_csv("Medication coefficients", node["coefficients"]);
+}
+
+void store_medication_age_sex(hgps::MedicationTables &tables, const nlohmann::json &node,
+                              const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["age_sex_part"], root_path));
+    std::array<double, hgps::MedicationTables::age_row_cap + 1> female{};
+    std::array<double, hgps::MedicationTables::age_row_cap + 1> male{};
+    std::array<bool, hgps::MedicationTables::age_row_cap + 1> female_present{};
+    std::array<bool, hgps::MedicationTables::age_row_cap + 1> male_present{};
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto age = std::any_cast<int>(csv.column("age").value(i));
+        const auto gender = std::any_cast<int>(csv.column("gender").value(i));
+        if (age < 0 || std::cmp_greater(age, hgps::MedicationTables::age_row_cap) ||
+            (gender != 0 && gender != 1)) {
+            throw hgps::core::HgpsException{fmt::format(
+                "JACARDI medication age-sex part: age {} gender {} out of range", age, gender)};
+        }
+        const auto row = static_cast<std::size_t>(age);
+        if (gender == 0) {
+            female[row] = std::any_cast<double>(csv.column("AgeSexPart").value(i));
+            female_present[row] = true;
+        } else {
+            male[row] = std::any_cast<double>(csv.column("AgeSexPart").value(i));
+            male_present[row] = true;
+        }
+    }
+    tables.set_age_sex(female, male, female_present, male_present);
+    note_stored_csv("Medication age-sex part", node["age_sex_part"]);
+}
+
+void store_medication_drift(hgps::MedicationTables &tables, const nlohmann::json &node,
+                            const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["drift"], root_path));
+    double rho_med_e = 0.0;
+    double link_c = 0.0;
+    bool saw_rho = false;
+    bool saw_link = false;
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto name = std::any_cast<std::string>(csv.column("Parameter").value(i));
+        const auto value = std::any_cast<double>(csv.column("Value").value(i));
+        if (name == "RHO_MED_E") {
+            rho_med_e = value;
+            saw_rho = true;
+        } else if (name == "C_SBP_LINK") {
+            link_c = value;
+            saw_link = true;
+        }
+    }
+    if (!saw_rho || !saw_link) {
+        throw hgps::core::HgpsException{"JACARDI medication drift: need RHO_MED_E and C_SBP_LINK"};
+    }
+    tables.set_drift(rho_med_e, link_c);
+    note_stored_csv("Medication drift", node["drift"]);
+}
+
+// MAHIMA: medication_ehis. Same three files every year. medication_check.csv is tests only.
+std::shared_ptr<hgps::MedicationTables>
+load_optional_medication(const nlohmann::json &opt, const std::filesystem::path &root_path) {
+    if (!opt.contains("MedicationAdherence") || !opt["MedicationAdherence"].contains("drift")) {
+        return nullptr;
+    }
+    const auto &node = opt["MedicationAdherence"];
+    if (node.contains("method") && node["method"].get<std::string>() != "medication_ehis") {
+        throw hgps::core::HgpsException{
+            fmt::format("JACARDI medication method '{}' is not medication_ehis",
+                        node["method"].get<std::string>())};
+    }
+    for (const char *slot : {"coefficients", "age_sex_part", "drift"}) {
+        if (!node.contains(slot)) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI medication requires the '{}' CSV slot", slot)};
+        }
+    }
+    auto tables = std::make_shared<hgps::MedicationTables>();
+    store_medication_coefficients(*tables, node, root_path);
+    store_medication_age_sex(*tables, node, root_path);
+    store_medication_drift(*tables, node, root_path);
+    return tables;
+}
+
+void store_sbp_values(hgps::SbpTables &tables, const nlohmann::json &node,
+                      const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["coefficients"], root_path));
+    std::unordered_map<std::string, double> values;
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto factor = std::any_cast<std::string>(csv.column("Factor").value(i));
+        if (!values.emplace(factor, std::any_cast<double>(csv.column("Value").value(i))).second) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI SBP: duplicate factor '{}'", factor)};
+        }
+    }
+    tables.set_coefficients(values);
+    note_stored_csv("SBP coefficients", node["coefficients"]);
+}
+
+void store_sbp_age_sex(hgps::SbpTables &tables, const nlohmann::json &node,
+                       const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["age_sex_part"], root_path));
+    std::array<double, hgps::SbpTables::age_row_cap + 1> female_level{};
+    std::array<double, hgps::SbpTables::age_row_cap + 1> male_level{};
+    std::array<double, hgps::SbpTables::age_row_cap + 1> female_sd{};
+    std::array<double, hgps::SbpTables::age_row_cap + 1> male_sd{};
+    std::array<bool, hgps::SbpTables::age_row_cap + 1> female_present{};
+    std::array<bool, hgps::SbpTables::age_row_cap + 1> male_present{};
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto age = std::any_cast<int>(csv.column("age").value(i));
+        const auto gender = std::any_cast<int>(csv.column("gender").value(i));
+        if (age < 0 || std::cmp_greater(age, hgps::SbpTables::age_row_cap) ||
+            (gender != 0 && gender != 1)) {
+            throw hgps::core::HgpsException{fmt::format(
+                "JACARDI SBP age-sex part: age {} gender {} out of range", age, gender)};
+        }
+        const auto row = static_cast<std::size_t>(age);
+        if (gender == 0) {
+            female_level[row] = std::any_cast<double>(csv.column("Level").value(i));
+            female_sd[row] = std::any_cast<double>(csv.column("ResidualSD").value(i));
+            female_present[row] = true;
+        } else {
+            male_level[row] = std::any_cast<double>(csv.column("Level").value(i));
+            male_sd[row] = std::any_cast<double>(csv.column("ResidualSD").value(i));
+            male_present[row] = true;
+        }
+    }
+    tables.set_age_sex(female_level, male_level, female_sd, male_sd, female_present, male_present);
+    note_stored_csv("SBP age-sex part", node["age_sex_part"]);
+}
+
+void store_sbp_children(hgps::SbpTables &tables, const nlohmann::json &node,
+                        const std::filesystem::path &root_path) {
+    const auto csv = load_datatable_from_csv(get_file_info(node["children"], root_path));
+    std::array<double, hgps::SbpTables::adult_age_min> female_mean{};
+    std::array<double, hgps::SbpTables::adult_age_min> male_mean{};
+    std::array<double, hgps::SbpTables::adult_age_min> female_sd{};
+    std::array<double, hgps::SbpTables::adult_age_min> male_sd{};
+    std::array<bool, hgps::SbpTables::adult_age_min> female_present{};
+    std::array<bool, hgps::SbpTables::adult_age_min> male_present{};
+    for (std::size_t i = 0; i < csv.num_rows(); ++i) {
+        const auto age = std::any_cast<int>(csv.column("age").value(i));
+        const auto gender = std::any_cast<int>(csv.column("gender").value(i));
+        // MAHIMA: age comes from the CSV as a signed int. adult_age_min is unsigned,
+        // so std::cmp_greater_equal compares them without a narrowing cast. A row at
+        // 18 or above belongs on the adult sheet, not in the 3–17 child table.
+        if (age < 0 || std::cmp_greater_equal(age, hgps::SbpTables::adult_age_min) ||
+            (gender != 0 && gender != 1)) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI SBP children: age {} gender {} out of range", age, gender)};
+        }
+        const auto row = static_cast<std::size_t>(age);
+        if (gender == 0) {
+            female_mean[row] = std::any_cast<double>(csv.column("mean_sbp").value(i));
+            female_sd[row] = std::any_cast<double>(csv.column("sd_sbp").value(i));
+            female_present[row] = true;
+        } else {
+            male_mean[row] = std::any_cast<double>(csv.column("mean_sbp").value(i));
+            male_sd[row] = std::any_cast<double>(csv.column("sd_sbp").value(i));
+            male_present[row] = true;
+        }
+    }
+    tables.set_children(female_mean, male_mean, female_sd, male_sd, female_present, male_present);
+    note_stored_csv("SBP children", node["children"]);
+}
+
+// MAHIMA: sbp_si. Same three files every year. sbp_check.csv is tests only. Final SBP
+// is stored after medication; these files describe the untreated level and the child table.
+std::shared_ptr<hgps::SbpTables> load_optional_sbp(const nlohmann::json &opt,
+                                                   const std::filesystem::path &root_path) {
+    if (!opt.contains("SBP") || !opt["SBP"].contains("children")) {
+        return nullptr;
+    }
+    const auto &node = opt["SBP"];
+    if (node.contains("method") && node["method"].get<std::string>() != "sbp_si") {
+        throw hgps::core::HgpsException{fmt::format("JACARDI SBP method '{}' is not sbp_si",
+                                                    node["method"].get<std::string>())};
+    }
+    for (const char *slot : {"coefficients", "age_sex_part", "children"}) {
+        if (!node.contains(slot)) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI SBP requires the '{}' CSV slot", slot)};
+        }
+    }
+    auto tables = std::make_shared<hgps::SbpTables>();
+    store_sbp_values(*tables, node, root_path);
+    store_sbp_age_sex(*tables, node, root_path);
+    store_sbp_children(*tables, node, root_path);
+    return tables;
+}
+
 } // namespace
 
 // MAHIMA: JacardiModel, the start year. Education lookup, static employment, and HLS
@@ -939,14 +1152,17 @@ load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuratio
     auto yearly = load_optional_employment_yearly(opt, config.root_path);
     auto activity = load_optional_physical_activity(opt, config.root_path);
     auto bmi = load_optional_bmi(opt, config.root_path);
+    auto medication = load_optional_medication(opt, config.root_path);
+    auto sbp = load_optional_sbp(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModel requires Education and/or Employment CSV slots"};
     }
-    // MAHIMA: Pointer order is education, employment, HLS, mother, yearly, activity, BMI.
+    // MAHIMA: Pointer order ends activity, BMI, medication, SBP.
     return std::make_unique<hgps::JacardiModelDefinition>(
         std::move(education), std::move(employment), std::move(health_literacy), std::move(mother),
-        std::move(yearly), std::move(activity), std::move(bmi));
+        std::move(yearly), std::move(activity), std::move(bmi), std::move(medication),
+        std::move(sbp));
 }
 
 // MAHIMA: JacardiModelUpdate, every later year. Education Part B (including the
@@ -965,14 +1181,17 @@ load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Confi
     auto mother = load_optional_mother_newborn(opt, config.root_path);
     auto activity = load_optional_physical_activity(opt, config.root_path);
     auto bmi = load_optional_bmi(opt, config.root_path);
+    auto medication = load_optional_medication(opt, config.root_path);
+    auto sbp = load_optional_sbp(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModelUpdate requires Education and/or Employment CSV slots"};
     }
-    // MAHIMA: Pointer order is education, employment, HLS, yearly, mother, activity, BMI.
+    // MAHIMA: Pointer order ends activity, BMI, medication, SBP.
     return std::make_unique<hgps::JacardiModelUpdateDefinition>(
         std::move(education), std::move(employment), std::move(health_literacy), std::move(yearly),
-        std::move(mother), std::move(activity), std::move(bmi));
+        std::move(mother), std::move(activity), std::move(bmi), std::move(medication),
+        std::move(sbp));
 }
 
 } // namespace hgps::input

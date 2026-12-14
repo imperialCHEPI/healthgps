@@ -5,8 +5,10 @@
 #include "jacardi_employment_static.h"
 #include "jacardi_employment_yearly.h"
 #include "jacardi_health_literacy.h"
+#include "jacardi_medication.h"
 #include "jacardi_mother_group.h"
 #include "jacardi_physical_activity.h"
+#include "jacardi_sbp.h"
 #include "risk_factor_model.h"
 
 #include <memory>
@@ -32,7 +34,9 @@ class JacardiModel final : public RiskFactorModel {
                  std::shared_ptr<const MotherGroupTables> mother = nullptr,
                  std::shared_ptr<const EmploymentYearlyTables> yearly = nullptr,
                  std::shared_ptr<const PhysicalActivityTables> physical_activity = nullptr,
-                 std::shared_ptr<const BmiTables> bmi = nullptr);
+                 std::shared_ptr<const BmiTables> bmi = nullptr,
+                 std::shared_ptr<const MedicationTables> medication = nullptr,
+                 std::shared_ptr<const SbpTables> sbp = nullptr);
 
     RiskFactorModelType type() const noexcept override;
     std::string name() const noexcept override;
@@ -50,6 +54,7 @@ class JacardiModel final : public RiskFactorModel {
     void apply_start_duration(Person &person, Random &rng) const;
     void apply_physical_activity(Person &person, Random &rng) const;
     void apply_bmi(Person &person, Random &rng) const;
+    void apply_sbp_and_medication(Person &person, int year, Random &rng) const;
 
     std::shared_ptr<const EducationLifecycleTables> education_;
     std::shared_ptr<const EmploymentStaticTables> employment_;
@@ -58,6 +63,8 @@ class JacardiModel final : public RiskFactorModel {
     std::shared_ptr<const EmploymentYearlyTables> yearly_;
     std::shared_ptr<const PhysicalActivityTables> physical_activity_;
     std::shared_ptr<const BmiTables> bmi_;
+    std::shared_ptr<const MedicationTables> medication_;
+    std::shared_ptr<const SbpTables> sbp_;
 };
 
 class JacardiModelDefinition final : public RiskFactorModelDefinition {
@@ -68,7 +75,9 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
                            std::shared_ptr<MotherGroupTables> mother = nullptr,
                            std::shared_ptr<EmploymentYearlyTables> yearly = nullptr,
                            std::shared_ptr<PhysicalActivityTables> physical_activity = nullptr,
-                           std::shared_ptr<BmiTables> bmi = nullptr);
+                           std::shared_ptr<BmiTables> bmi = nullptr,
+                           std::shared_ptr<MedicationTables> medication = nullptr,
+                           std::shared_ptr<SbpTables> sbp = nullptr);
 
     std::unique_ptr<RiskFactorModel> create_model() const override;
 
@@ -91,6 +100,12 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
     /// MAHIMA: True when the bmi_ehis CSVs were loaded. BMI is a disease risk factor.
     bool has_bmi() const noexcept { return bmi_ && bmi_->ready(); }
 
+    /// MAHIMA: True when medication_ehis was loaded. Medication is not a disease risk factor.
+    bool has_medication() const noexcept { return medication_ && medication_->ready(); }
+
+    /// MAHIMA: True when sbp_si was loaded. The stored SBP is a disease risk factor.
+    bool has_sbp() const noexcept { return sbp_ && sbp_->ready(); }
+
   private:
     std::shared_ptr<EducationLifecycleTables> education_;
     std::shared_ptr<EmploymentStaticTables> employment_;
@@ -99,6 +114,8 @@ class JacardiModelDefinition final : public RiskFactorModelDefinition {
     std::shared_ptr<EmploymentYearlyTables> yearly_;
     std::shared_ptr<PhysicalActivityTables> physical_activity_;
     std::shared_ptr<BmiTables> bmi_;
+    std::shared_ptr<MedicationTables> medication_;
+    std::shared_ptr<SbpTables> sbp_;
 };
 
 } // namespace hgps

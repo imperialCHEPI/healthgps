@@ -172,11 +172,13 @@ JacardiModel::JacardiModel(std::shared_ptr<const EducationLifecycleTables> educa
                            std::shared_ptr<const MotherGroupTables> mother,
                            std::shared_ptr<const EmploymentYearlyTables> yearly,
                            std::shared_ptr<const PhysicalActivityTables> physical_activity,
-                           std::shared_ptr<const BmiTables> bmi)
+                           std::shared_ptr<const BmiTables> bmi,
+                           std::shared_ptr<const MedicationTables> medication,
+                           std::shared_ptr<const SbpTables> sbp)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, mother_{std::move(mother)},
       yearly_{std::move(yearly)}, physical_activity_{std::move(physical_activity)},
-      bmi_{std::move(bmi)} {
+      bmi_{std::move(bmi)}, medication_{std::move(medication)}, sbp_{std::move(sbp)} {
     // MAHIMA: At least one ladder step must be configured (schema is opt-in per step).
     const bool has_edu = education_ && education_->has_lookup();
     const bool has_emp =
@@ -278,10 +280,19 @@ void JacardiModel::apply_bmi(Person &person, Random &rng) const {
     assign_person_bmi(person, *bmi_, rng);
 }
 
+void JacardiModel::apply_sbp_and_medication(Person &person, int year, Random &rng) const {
+    // MAHIMA: After BMI. sbp_z is drawn or drifted, untreated pressure is built, medication
+    // is 0 or 1, and the stored SBP is the final pressure. Ages 0–2 store no SBP.
+    if (!sbp_ || !sbp_->ready()) {
+        return;
+    }
+    assign_person_sbp_and_medication(person, *sbp_, medication_.get(), year, rng);
+}
+
 void JacardiModel::generate_risk_factors(RuntimeContext &context) {
     // MAHIMA: Part A for everyone at start (serial: shared Random is not thread-safe).
-    // Order is mother group, education, employment, HLS, duration, activity, then BMI.
-    // Duration is an employment label. Activity reads HlDev. BMI reads the days.
+    // Order is mother group, education, employment, HLS, duration, activity, BMI, then
+    // untreated SBP, medication, and final SBP. Duration is an employment label.
     auto &rng = context.random();
     for (auto &person : context.population()) {
         if (!person.is_active()) {
@@ -297,6 +308,7 @@ void JacardiModel::generate_risk_factors(RuntimeContext &context) {
         apply_start_duration(person, rng);
         apply_physical_activity(person, rng);
         apply_bmi(person, rng);
+        apply_sbp_and_medication(person, context.time_now(), rng);
     }
     print_start_assignment_sample(context);
 }
@@ -311,9 +323,10 @@ void JacardiModel::update_risk_factors(RuntimeContext &context) {
         if (education_ && education_->has_lookup() && !person_has_education(person)) {
             apply_education_part_a(person, rng);
         }
-        // MAHIMA: Do not draw employment, HLS, activity, or BMI here. JacardiModelUpdate
-        // runs next and replaces age-19 education with the year×gender draw. Those four
-        // must see that education. The first draws for someone turning 19 happen there.
+        // MAHIMA: Do not draw employment, HLS, activity, BMI, medication, or SBP here.
+        // JacardiModelUpdate runs next and replaces age-19 education with the year×gender
+        // draw. Those steps must see that education. The first draws for someone turning
+        // 19 happen there.
     }
 }
 
@@ -322,16 +335,17 @@ JacardiModelDefinition::JacardiModelDefinition(
     std::shared_ptr<EmploymentStaticTables> employment,
     std::shared_ptr<HealthLiteracyTables> health_literacy,
     std::shared_ptr<MotherGroupTables> mother, std::shared_ptr<EmploymentYearlyTables> yearly,
-    std::shared_ptr<PhysicalActivityTables> physical_activity, std::shared_ptr<BmiTables> bmi)
+    std::shared_ptr<PhysicalActivityTables> physical_activity, std::shared_ptr<BmiTables> bmi,
+    std::shared_ptr<MedicationTables> medication, std::shared_ptr<SbpTables> sbp)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, mother_{std::move(mother)},
       yearly_{std::move(yearly)}, physical_activity_{std::move(physical_activity)},
-      bmi_{std::move(bmi)} {}
+      bmi_{std::move(bmi)}, medication_{std::move(medication)}, sbp_{std::move(sbp)} {}
 
 std::unique_ptr<RiskFactorModel> JacardiModelDefinition::create_model() const {
     // MAHIMA: Every pointer is forwarded. A null pointer means that step is off.
     return std::make_unique<JacardiModel>(education_, employment_, health_literacy_, mother_,
-                                          yearly_, physical_activity_, bmi_);
+                                          yearly_, physical_activity_, bmi_, medication_, sbp_);
 }
 
 } // namespace hgps

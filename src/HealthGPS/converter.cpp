@@ -2,6 +2,7 @@
 
 #include "HealthGPS.Core/string_util.h"
 #include "default_cancer_model.h"
+#include <algorithm>
 #include <fmt/format.h>
 
 namespace hgps::detail {
@@ -75,6 +76,38 @@ RelativeRiskLookup StoreConverter::to_relative_risk_lookup(const core::RelativeR
     return {MonotonicVector(rows), MonotonicVector(cols), std::move(data)};
 }
 
+namespace {
+
+// MAHIMA: bmi is the factor stored on the person and the name of the original file.
+// bmi_nosbp is only a file token. The header is still BMI values, with the part that
+// acts through blood pressure removed. sbp is the run switch: present in Slovenia,
+// absent in FINCH.
+const auto bmi_factor = core::Identifier{"bmi"};
+const auto bmi_nosbp_token = core::Identifier{"bmi_nosbp"};
+const auto sbp_factor = core::Identifier{"sbp"};
+
+} // namespace
+
+bool risk_factors_include_sbp(const std::vector<MappingEntry> &factors) {
+    // MAHIMA: One pass over the run's factor list. SBP present means the BMI file
+    // token can be bmi_nosbp. The list is short, so this stays linear.
+    return std::ranges::any_of(
+        factors, [](const MappingEntry &factor) { return factor.key() == sbp_factor; });
+}
+
+std::optional<core::RelativeRiskEntity>
+open_risk_factor_relative_risk(const core::Identifier &factor, bool run_has_sbp,
+                               const RelativeRiskLoad &load) {
+    // MAHIMA: One probe, then the original file. The probe is quiet so a disease
+    // that has no bmi_nosbp file, such as liver cancer, does not log a warning.
+    if (run_has_sbp && factor == bmi_factor) {
+        if (const auto direct = load(bmi_nosbp_token, true)) {
+            return direct;
+        }
+    }
+    return load(factor, false);
+}
+
 RelativeRisk create_relative_risk(const RelativeRiskInfo &info) {
     RelativeRisk result;
     for (const auto &item : info.inputs.diseases()) {
@@ -83,14 +116,23 @@ RelativeRisk create_relative_risk(const RelativeRiskInfo &info) {
         }
     }
 
-    for (auto &factor : info.risk_factors) {
-        if (const auto table_male = info.manager.get_relative_risk_to_risk_factor(
-                info.disease, core::Gender::male, factor.key())) {
+    // MAHIMA: Read once. Every factor below asks the same question.
+    const bool run_has_sbp = risk_factors_include_sbp(info.risk_factors);
+    for (const auto &factor : info.risk_factors) {
+        // MAHIMA: The table is stored under factor.key(), which stays BMI even when
+        // the file token was bmi_nosbp. Disease code then multiplies the person's BMI.
+        auto open_gender = [&](core::Gender gender) {
+            return open_risk_factor_relative_risk(
+                factor.key(), run_has_sbp, [&](const core::Identifier &token, bool quiet) {
+                    return info.manager.get_relative_risk_to_risk_factor(info.disease, gender,
+                                                                         token, quiet);
+                });
+        };
+        if (const auto table_male = open_gender(core::Gender::male)) {
             result.risk_factors[factor.key()].emplace(
                 core::Gender::male, StoreConverter::to_relative_risk_lookup(*table_male));
         }
-        if (const auto table_female = info.manager.get_relative_risk_to_risk_factor(
-                info.disease, core::Gender::female, factor.key())) {
+        if (const auto table_female = open_gender(core::Gender::female)) {
             result.risk_factors[factor.key()].emplace(
                 core::Gender::female, StoreConverter::to_relative_risk_lookup(*table_female));
         }

@@ -163,6 +163,12 @@ A CSV is read once, at startup. The cost below is the lookup after that, per per
 | `load_optional_bmi` | `bmi_coefs.csv` | O(1) baked numbers |
 | `load_optional_bmi` | `bmi_age_sex_part.csv` | O(1) age × gender |
 | `load_optional_bmi` | `bmi_deviation_table.csv` | O(1) walk of 19 points |
+| `load_optional_sbp` | `sbp_coefs.csv` | O(1) baked numbers |
+| `load_optional_sbp` | `sbp_age_sex_part.csv` | O(1) age × gender |
+| `load_optional_sbp` | `sbp_children_3_17.csv` | O(1) age index 3 to 17 |
+| `load_optional_medication` | `medication_coefs.csv` | O(1) baked numbers |
+| `load_optional_medication` | `medication_age_sex_part.csv` | O(1) age × gender |
+| `load_optional_medication` | `medication_drift.csv` | O(1) three stored rates |
 
 An education lookup is one hash, then a walk of at most 7 probabilities. Employment scoring walks the factor list of each of the six categories: a small constant, not a search of the file. The header lists that score as O(categories). The recode is one array index, `recode[employment_id]` for ids 1–6.
 

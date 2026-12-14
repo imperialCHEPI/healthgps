@@ -167,6 +167,8 @@ TEST(DemographicSummary, ModuleLoadSummaryBox) {
     EXPECT_EQ(output.find("HLS assignment"), std::string::npos);
     EXPECT_EQ(output.find("Physical activity assignment"), std::string::npos);
     EXPECT_EQ(output.find("BMI assignment"), std::string::npos);
+    EXPECT_EQ(output.find("Medication assignment"), std::string::npos);
+    EXPECT_EQ(output.find("SBP assignment"), std::string::npos);
     EXPECT_EQ(
         count_occurrences(output, "enabled (lifecycle via JacardiModel / JacardiModelUpdate)"), 2u);
 }

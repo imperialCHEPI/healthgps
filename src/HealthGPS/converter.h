@@ -11,6 +11,9 @@
 #include "HealthGPS.Core/datastore.h"
 #include "HealthGPS.Core/poco.h"
 
+#include <functional>
+#include <optional>
+
 namespace hgps {
 /// @brief Internal details namespace for private data types and functions
 namespace detail {
@@ -56,6 +59,24 @@ class StoreConverter {
 /// @param info The relative risk information
 /// @return The disease relative risk instance
 RelativeRisk create_relative_risk(const RelativeRiskInfo &info);
+
+/// MAHIMA: Opens one risk-factor table. load(token, quiet) reads
+/// {gender}_{disease}_{token}.csv. quiet is true only for the optional probe.
+/// When the run lists SBP and the factor is BMI, the first token is bmi_nosbp:
+/// the blood-pressure part of that table has already been removed, and the SBP
+/// table supplies it. A missing bmi_nosbp file falls back to the BMI token, which
+/// is the table FINCH and India still use. The result is stored under BMI either way.
+using RelativeRiskLoad = std::function<std::optional<core::RelativeRiskEntity>(
+    const core::Identifier &file_token, bool quiet_if_missing)>;
+
+std::optional<core::RelativeRiskEntity>
+open_risk_factor_relative_risk(const core::Identifier &factor, bool run_has_sbp,
+                               const RelativeRiskLoad &load);
+
+/// MAHIMA: True when modelling.risk_factors contains SBP. That is the switch
+/// between the two BMI tables. The comparison is on the stored identifier, which
+/// is already lower case, so the config name SBP matches.
+bool risk_factors_include_sbp(const std::vector<MappingEntry> &factors);
 
 /// @brief Creates a commutative distribution function (CDF) from a frequency list
 /// @tparam TYPE Frequency data type
