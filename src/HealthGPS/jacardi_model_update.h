@@ -1,5 +1,6 @@
 #pragma once
 
+#include "jacardi_bmi.h"
 #include "jacardi_education_lifecycle.h"
 #include "jacardi_employment_static.h"
 #include "jacardi_employment_yearly.h"
@@ -16,7 +17,8 @@ namespace hgps {
 /// MAHIMA: JACARDI dynamic / yearly pathway (`ModelName`: JacardiModelUpdate).
 /// Opt-in: Education Part B and/or Employment Part B (first draw + temporary hold).
 /// Yearly tables replace the Part B hold. Health literacy, when loaded, runs after both.
-/// Physical activity, when loaded, runs after health literacy. A newborn mother group is
+/// Physical activity, when loaded, runs after health literacy. BMI, when loaded, runs
+/// after activity. A newborn mother group is
 /// drawn before education so a later age-19 draw can see it.
 class JacardiModelUpdate final : public RiskFactorModel {
   public:
@@ -27,7 +29,8 @@ class JacardiModelUpdate final : public RiskFactorModel {
                        std::shared_ptr<const HealthLiteracyTables> health_literacy = nullptr,
                        std::shared_ptr<const EmploymentYearlyTables> yearly = nullptr,
                        std::shared_ptr<const MotherGroupTables> mother = nullptr,
-                       std::shared_ptr<const PhysicalActivityTables> physical_activity = nullptr);
+                       std::shared_ptr<const PhysicalActivityTables> physical_activity = nullptr,
+                       std::shared_ptr<const BmiTables> bmi = nullptr);
 
     RiskFactorModelType type() const noexcept override;
     std::string name() const noexcept override;
@@ -35,13 +38,14 @@ class JacardiModelUpdate final : public RiskFactorModel {
     /// Init is owned by JacardiModel — nothing to do here.
     void generate_risk_factors(RuntimeContext &context) override;
 
-    /// Part B after ageing: education, employment, HLS, then physical activity.
+    /// Part B after ageing: education, employment, HLS, physical activity, then BMI.
     void update_risk_factors(RuntimeContext &context) override;
 
   private:
     void apply_employment(Person &person, int year, Random &rng) const;
     void apply_hls(Person &person, int group_before, Random &rng) const;
     void apply_physical_activity(Person &person, Random &rng) const;
+    void apply_bmi(Person &person, Random &rng) const;
 
     std::shared_ptr<const EducationLifecycleTables> education_;
     std::shared_ptr<const EmploymentStaticTables> employment_;
@@ -49,6 +53,7 @@ class JacardiModelUpdate final : public RiskFactorModel {
     std::shared_ptr<const EmploymentYearlyTables> yearly_;
     std::shared_ptr<const MotherGroupTables> mother_;
     std::shared_ptr<const PhysicalActivityTables> physical_activity_;
+    std::shared_ptr<const BmiTables> bmi_;
 };
 
 class JacardiModelUpdateDefinition final : public RiskFactorModelDefinition {
@@ -59,7 +64,8 @@ class JacardiModelUpdateDefinition final : public RiskFactorModelDefinition {
         std::shared_ptr<HealthLiteracyTables> health_literacy = nullptr,
         std::shared_ptr<EmploymentYearlyTables> yearly = nullptr,
         std::shared_ptr<MotherGroupTables> mother = nullptr,
-        std::shared_ptr<PhysicalActivityTables> physical_activity = nullptr);
+        std::shared_ptr<PhysicalActivityTables> physical_activity = nullptr,
+        std::shared_ptr<BmiTables> bmi = nullptr);
 
     std::unique_ptr<RiskFactorModel> create_model() const override;
 
@@ -78,6 +84,10 @@ class JacardiModelUpdateDefinition final : public RiskFactorModelDefinition {
         return physical_activity_ && physical_activity_->ready();
     }
 
+    /// MAHIMA: Same question as JacardiModelDefinition::has_bmi. The update model drifts
+    /// BmiZ and reads the mean again every year after activity.
+    bool has_bmi() const noexcept { return bmi_ && bmi_->ready(); }
+
   private:
     std::shared_ptr<EducationLifecycleTables> education_;
     std::shared_ptr<EmploymentStaticTables> employment_;
@@ -85,6 +95,7 @@ class JacardiModelUpdateDefinition final : public RiskFactorModelDefinition {
     std::shared_ptr<EmploymentYearlyTables> yearly_;
     std::shared_ptr<MotherGroupTables> mother_;
     std::shared_ptr<PhysicalActivityTables> physical_activity_;
+    std::shared_ptr<BmiTables> bmi_;
 };
 
 } // namespace hgps

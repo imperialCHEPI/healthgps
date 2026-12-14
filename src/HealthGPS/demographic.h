@@ -77,6 +77,10 @@ class DemographicModule final : public SimulationModule {
     /// so France and FINCH print no activity line.
     void set_physical_activity_assignment_enabled(bool enabled) noexcept;
 
+    /// MAHIMA: Remember whether this run assigns BMI. BMI is a disease risk factor.
+    /// Default false, so France and FINCH print no BMI line.
+    void set_bmi_assignment_enabled(bool enabled) noexcept;
+
   private:
     std::map<int, std::map<int, PopulationRecord>> pop_data_;
     LifeTable life_table_;
@@ -100,6 +104,9 @@ class DemographicModule final : public SimulationModule {
 
     /// MAHIMA: Copied from the module-load decision for physical activity.
     bool physical_activity_assignment_enabled_{false};
+
+    /// MAHIMA: Copied from the module-load decision for BMI.
+    bool bmi_assignment_enabled_{false};
 
     void initialise_birth_rates();
 

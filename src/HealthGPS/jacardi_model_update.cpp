@@ -11,10 +11,12 @@ JacardiModelUpdate::JacardiModelUpdate(
     std::shared_ptr<const HealthLiteracyTables> health_literacy,
     std::shared_ptr<const EmploymentYearlyTables> yearly,
     std::shared_ptr<const MotherGroupTables> mother,
-    std::shared_ptr<const PhysicalActivityTables> physical_activity)
+    std::shared_ptr<const PhysicalActivityTables> physical_activity,
+    std::shared_ptr<const BmiTables> bmi)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, yearly_{std::move(yearly)},
-      mother_{std::move(mother)}, physical_activity_{std::move(physical_activity)} {
+      mother_{std::move(mother)}, physical_activity_{std::move(physical_activity)},
+      bmi_{std::move(bmi)} {
     const bool has_edu = education_ && education_->has_draw_at_19() && education_->has_upgrades();
     const bool has_emp =
         employment_ && employment_->has_coefficients() && employment_->has_recode();
@@ -119,10 +121,19 @@ void JacardiModelUpdate::apply_physical_activity(Person &person, Random &rng) co
     assign_person_physical_activity(person, *physical_activity_, rng);
 }
 
+void JacardiModelUpdate::apply_bmi(Person &person, Random &rng) const {
+    // MAHIMA: After activity. The first year at 19 draws BmiZ. Later years drift it and
+    // read the mean again from this year's days. No mean adjustment.
+    if (!bmi_ || !bmi_->ready()) {
+        return;
+    }
+    assign_person_bmi(person, *bmi_, rng);
+}
+
 void JacardiModelUpdate::update_risk_factors(RuntimeContext &context) {
-    // MAHIMA: Part B after ageing — education, then employment, then HLS, then activity.
+    // MAHIMA: Part B after ageing — education, employment, HLS, activity, then BMI.
     // The first draws for someone turning 19 happen here, after education Part B.
-    // The static yearly update must not have drawn employment, HLS, or activity.
+    // The static yearly update must not have drawn any of those.
     auto &rng = context.random();
     const int year = context.time_now();
     for (auto &person : context.population()) {
@@ -160,6 +171,7 @@ void JacardiModelUpdate::update_risk_factors(RuntimeContext &context) {
         apply_employment(person, year, rng);
         apply_hls(person, group_before, rng);
         apply_physical_activity(person, rng);
+        apply_bmi(person, rng);
     }
 }
 
@@ -168,16 +180,16 @@ JacardiModelUpdateDefinition::JacardiModelUpdateDefinition(
     std::shared_ptr<EmploymentStaticTables> employment,
     std::shared_ptr<HealthLiteracyTables> health_literacy,
     std::shared_ptr<EmploymentYearlyTables> yearly, std::shared_ptr<MotherGroupTables> mother,
-    std::shared_ptr<PhysicalActivityTables> physical_activity)
+    std::shared_ptr<PhysicalActivityTables> physical_activity, std::shared_ptr<BmiTables> bmi)
     : education_{std::move(education)}, employment_{std::move(employment)},
       health_literacy_{std::move(health_literacy)}, yearly_{std::move(yearly)},
-      mother_{std::move(mother)}, physical_activity_{std::move(physical_activity)} {}
+      mother_{std::move(mother)}, physical_activity_{std::move(physical_activity)},
+      bmi_{std::move(bmi)} {}
 
 std::unique_ptr<RiskFactorModel> JacardiModelUpdateDefinition::create_model() const {
-    // MAHIMA: Every pointer is forwarded. Null HLS, yearly, mother, or activity means that step is
-    // off.
+    // MAHIMA: Every pointer is forwarded. A null pointer means that step is off.
     return std::make_unique<JacardiModelUpdate>(education_, employment_, health_literacy_, yearly_,
-                                                mother_, physical_activity_);
+                                                mother_, physical_activity_, bmi_);
 }
 
 } // namespace hgps
