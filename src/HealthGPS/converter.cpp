@@ -2,6 +2,7 @@
 
 #include "HealthGPS.Core/string_util.h"
 #include "default_cancer_model.h"
+#include <algorithm>
 #include <fmt/format.h>
 
 namespace hgps::detail {
@@ -88,12 +89,10 @@ const auto sbp_factor = core::Identifier{"sbp"};
 } // namespace
 
 bool risk_factors_include_sbp(const std::vector<MappingEntry> &factors) {
-    for (const auto &factor : factors) {
-        if (factor.key() == sbp_factor) {
-            return true;
-        }
-    }
-    return false;
+    // MAHIMA: One pass over the run's factor list. SBP present means the BMI file
+    // token can be bmi_nosbp. The list is short, so this stays linear.
+    return std::ranges::any_of(
+        factors, [](const MappingEntry &factor) { return factor.key() == sbp_factor; });
 }
 
 std::optional<core::RelativeRiskEntity>
