@@ -22,6 +22,15 @@ hgps::core::RelativeRiskEntity table_named(const std::string &token) {
     return entity;
 }
 
+// MAHIMA: clang-tidy does not treat ASSERT_TRUE as a proof that the optional is
+// set, so the column is read only inside has_value().
+std::string column_name(const std::optional<hgps::core::RelativeRiskEntity> &table) {
+    if (table.has_value()) {
+        return table->columns.front();
+    }
+    return {};
+}
+
 } // namespace
 
 TEST(RelativeRiskFile, RunWithoutSbpReadsTheOriginalBmiFile) {
@@ -32,7 +41,7 @@ TEST(RelativeRiskFile, RunWithoutSbpReadsTheOriginalBmiFile) {
             return std::optional{table_named(token.to_string())};
         });
     ASSERT_TRUE(table.has_value());
-    EXPECT_EQ(table->columns.front(), "bmi");
+    EXPECT_EQ(column_name(table), "bmi");
     ASSERT_EQ(calls.size(), 1U);
     EXPECT_EQ(calls.front().first, "bmi");
     EXPECT_FALSE(calls.front().second);
@@ -46,7 +55,7 @@ TEST(RelativeRiskFile, RunWithSbpPrefersBmiNosbp) {
             return std::optional{table_named(token.to_string())};
         });
     ASSERT_TRUE(table.has_value());
-    EXPECT_EQ(table->columns.front(), "bmi_nosbp");
+    EXPECT_EQ(column_name(table), "bmi_nosbp");
     ASSERT_EQ(calls.size(), 1U);
     EXPECT_TRUE(calls.front().second);
 }
@@ -64,7 +73,7 @@ TEST(RelativeRiskFile, MissingNosbpFallsBackToTheOriginalBmiFile) {
             return std::optional{table_named("bmi")};
         });
     ASSERT_TRUE(table.has_value());
-    EXPECT_EQ(table->columns.front(), "bmi");
+    EXPECT_EQ(column_name(table), "bmi");
     ASSERT_EQ(calls.size(), 2U);
     EXPECT_EQ(calls[0], "bmi_nosbp");
     EXPECT_EQ(calls[1], "bmi");
@@ -80,7 +89,7 @@ TEST(RelativeRiskFile, OtherFactorsKeepTheirOwnNameWhenSbpIsPresent) {
                                            return std::optional{table_named(token.to_string())};
                                        });
     ASSERT_TRUE(table.has_value());
-    EXPECT_EQ(table->columns.front(), "education");
+    EXPECT_EQ(column_name(table), "education");
     ASSERT_EQ(calls.size(), 1U);
 }
 
