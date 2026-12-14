@@ -68,7 +68,26 @@ flowchart TD
   Take -->|no| Off
 ```
 
-## 3. Where it lives
+## 3. Two BMI tables on main
+
+Ischaemic heart disease, myocardial infarction, and stroke each have two BMI relative-risk files. The original file still includes the effect of blood pressure. FINCH and India use it, because those runs have no SBP. Mariia's file has that part removed. It is only right when the SBP file is applied as well.
+
+```mermaid
+flowchart TD
+  Run{Does this run list SBP?}
+  Old["Read female_disease_bmi.csv"]
+  Probe{bmi_nosbp file exists for this disease?}
+  Direct["Read female_disease_bmi_nosbp.csv"]
+  Store[Store the table under BMI]
+  Run -->|no| Old --> Store
+  Run -->|yes| Probe
+  Probe -->|yes| Direct --> Store
+  Probe -->|no| Old
+```
+
+The file token is `bmi_nosbp`. The person's factor stays BMI. A disease with no second file, such as liver cancer, falls back to the original BMI file without a warning. The SBP files themselves are new names, `female_<disease>_sbp.csv` and `male_<disease>_sbp.csv`, so they do not replace a FINCH file.
+
+## 4. Where it lives
 
 | File | Role |
 | ---- | ---- |

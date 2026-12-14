@@ -349,7 +349,8 @@ DataManager::get_relative_risk_to_disease(const DiseaseInfo &source,
 
 std::optional<RelativeRiskEntity>
 DataManager::get_relative_risk_to_risk_factor(const DiseaseInfo &source, Gender gender,
-                                              const core::Identifier &risk_factor_key) const {
+                                              const core::Identifier &risk_factor_key,
+                                              bool quiet_if_missing) const {
     auto diseases_path = index_["diseases"]["path"].get<std::string>();
     auto disease_folder = index_["diseases"]["disease"]["path"].get<std::string>();
     const auto &risk_node = index_["diseases"]["disease"]["relative_risk"];
@@ -370,8 +371,12 @@ DataManager::get_relative_risk_to_risk_factor(const DiseaseInfo &source, Gender 
     filename =
         (root_ / diseases_path / disease_folder / risk_folder / file_folder / filename).string();
     if (!std::filesystem::exists(filename)) {
-        notify_warning(fmt::format("{} to {} relative risk file not found, disabled.",
-                                   source_code_str, factor_key_str));
+        // MAHIMA: bmi_nosbp is optional. Most diseases have only the original BMI table.
+        // A missing optional file must not print a warning for every disease in the run.
+        if (!quiet_if_missing) {
+            notify_warning(fmt::format("{} to {} relative risk file not found, disabled.",
+                                       source_code_str, factor_key_str));
+        }
         return std::nullopt;
     }
 

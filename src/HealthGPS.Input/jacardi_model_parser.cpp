@@ -1088,7 +1088,10 @@ void store_sbp_children(hgps::SbpTables &tables, const nlohmann::json &node,
     for (std::size_t i = 0; i < csv.num_rows(); ++i) {
         const auto age = std::any_cast<int>(csv.column("age").value(i));
         const auto gender = std::any_cast<int>(csv.column("gender").value(i));
-        if (age < 0 || age >= static_cast<int>(hgps::SbpTables::adult_age_min) ||
+        // MAHIMA: age comes from the CSV as a signed int. adult_age_min is unsigned,
+        // so std::cmp_greater_equal compares them without a narrowing cast. A row at
+        // 18 or above belongs on the adult sheet, not in the 3–17 child table.
+        if (age < 0 || std::cmp_greater_equal(age, hgps::SbpTables::adult_age_min) ||
             (gender != 0 && gender != 1)) {
             throw hgps::core::HgpsException{
                 fmt::format("JACARDI SBP children: age {} gender {} out of range", age, gender)};

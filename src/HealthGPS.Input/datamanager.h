@@ -62,7 +62,8 @@ class DataManager : public Datastore {
 
     std::optional<RelativeRiskEntity>
     get_relative_risk_to_risk_factor(const DiseaseInfo &source, Gender gender,
-                                     const core::Identifier &risk_factor_key) const override;
+                                     const core::Identifier &risk_factor_key,
+                                     bool quiet_if_missing = false) const override;
 
     /// @copydoc core::Datastore::get_disease_parameter
     /// @throws std::out_of_range for unknown disease parameter file type.

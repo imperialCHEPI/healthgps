@@ -67,9 +67,12 @@ class Datastore {
     /// @param gender The gender enumeration
     /// @param risk_factor_key The risk factor identifier
     /// @return The risk factor-disease effects or std::nullopt if data missing
+    /// @param quiet_if_missing When true, a missing file returns std::nullopt without a
+    ///        warning. The BMI lookup uses that for the optional bmi_nosbp table.
     virtual std::optional<RelativeRiskEntity>
     get_relative_risk_to_risk_factor(const DiseaseInfo &source, Gender gender,
-                                     const Identifier &risk_factor_key) const = 0;
+                                     const Identifier &risk_factor_key,
+                                     bool quiet_if_missing = false) const = 0;
 
     /// @brief Gets the parameters required by cancer type diseases for a country
     /// @param info The disease of type cancer information
