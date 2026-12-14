@@ -31,6 +31,16 @@ void activate_disease(Person &person, const core::Identifier &disease_id, int st
     record.time_since_onset = -1;
 }
 
+// MAHIMA: Only used by the baseline subset rule in this file. Internal linkage
+// keeps it out of the linker's public set.
+void clear_active_disease(Person &person, const core::Identifier &disease_id) {
+    const auto it = person.diseases.find(disease_id);
+    if (it == person.diseases.end() || it->second.status != DiseaseStatus::active) {
+        return;
+    }
+    it->second.status = DiseaseStatus::free;
+}
+
 } // namespace
 
 const core::Identifier &myocardial_disease_id() { return myocardial_id; }
@@ -70,14 +80,6 @@ void ensure_ischaemic_heart_with_mi(Person &person) {
     // start_time is the year the MI began. History alone uses the history start.
     const int start_time = acute != nullptr ? acute->start_time : history->start_time;
     activate_disease(person, ihd_id, start_time);
-}
-
-void clear_active_disease(Person &person, const core::Identifier &disease_id) {
-    const auto it = person.diseases.find(disease_id);
-    if (it == person.diseases.end() || it->second.status != DiseaseStatus::active) {
-        return;
-    }
-    it->second.status = DiseaseStatus::free;
 }
 
 void note_myocardial_ended(Person &person, int year) {
