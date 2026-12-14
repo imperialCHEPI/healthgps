@@ -1,5 +1,6 @@
 #include "default_disease_model.h"
 #include "HealthGPS.Input/pif_data.h"
+#include "mi_ihd_rules.h"
 #include "person.h"
 #include "relative_risk.h"
 #include "runtime_context.h"
@@ -218,6 +219,11 @@ void DefaultDiseaseModel::update_remission_cases(RuntimeContext &context) {
         auto hazard = context.random().next_double();
         if (hazard < probability) {
             person.diseases.at(disease_type()).status = DiseaseStatus::free;
+            // MAHIMA: Acute MI lasts one year. The year it ends, postmi starts, still
+            // before this same update draws a repeat infarction, so that draw can see it.
+            if (disease_type() == myocardial_disease_id()) {
+                note_myocardial_ended(person, context.time_now());
+            }
         }
     }
 }
@@ -306,6 +312,10 @@ void DefaultDiseaseModel::update_incidence_cases(RuntimeContext &context) {
         if (hazard < probability) {
             person.diseases[disease_code] =
                 Disease{.status = DiseaseStatus::active, .start_time = context.time_now()};
+            // MAHIMA: A new MI in someone without IHD starts IHD in the same year.
+            if (disease_code == myocardial_disease_id()) {
+                ensure_ischaemic_heart_with_mi(person);
+            }
         }
     }
     // std::cout << "End update_incidence_cases: " << disease_type() << "\n";

@@ -46,6 +46,7 @@ target_sources(
             "JacardiBmi.Test.cpp"
             "JacardiSbpMedication.Test.cpp"
             "RelativeRiskFile.Test.cpp"
+            "MiIhdRules.Test.cpp"
             "CostOfDiseaseSchema.Test.cpp"
             "SchemaUri.Test.cpp"
             "LifeTable.Test.cpp"

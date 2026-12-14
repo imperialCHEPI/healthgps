@@ -2,6 +2,7 @@
 #include "disease_registry.h"
 #include "failure_report.h"
 #include "lms_model.h"
+#include "mi_ihd_rules.h"
 #include "weight_model.h"
 
 #include <fmt/color.h>
@@ -56,6 +57,14 @@ void DiseaseModule::initialise_population(RuntimeContext &context) {
         SimulationPhase phase{
             fmt::format("initialise_disease_status '{}'", model.first.to_string())};
         model.second->initialise_disease_status(context);
+    }
+
+    // MAHIMA: Prevalence draws are independent. IHD keeps its own count. MI and MI
+    // history that landed outside IHD are cleared before the first incidence update.
+    // This runs only when all three diseases are in the run.
+    if (contains(myocardial_disease_id()) && contains(ischaemic_heart_disease_id()) &&
+        contains(postmi_disease_id())) {
+        apply_mi_subset_at_start(context);
     }
 
     for (auto &model : models_) {
