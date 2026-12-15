@@ -54,6 +54,8 @@ target_sources(
             "jacardi_medication.h"
             "jacardi_sbp.cpp"
             "jacardi_sbp.h"
+            "mi_ihd_rules.cpp"
+            "mi_ihd_rules.h"
             "jacardi_model.cpp"
             "jacardi_model.h"
             "jacardi_model_update.cpp"

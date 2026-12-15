@@ -83,10 +83,9 @@ void set_person_med_e(Person &person, double med_e);
 double get_person_med_e(const Person &person);
 bool person_has_med_e(const Person &person);
 
-/// MAHIMA: 1 when myocardial infarction started in a year strictly before this one.
+/// MAHIMA: 1 when acute MI or MI history was already active before this year.
 /// An MI that begins this year is seen by medication only from next year, because
-/// diseases are assigned after risk factors. start_time 0 means the MI was already
-/// present at the beginning of the simulation.
+/// diseases run after risk factors. History stays on after the acute year ends.
 bool person_is_post_mi(const Person &person, int year);
 
 } // namespace hgps
