@@ -1,5 +1,7 @@
 #include "jacardi_medication.h"
 
+#include "mi_ihd_rules.h"
+
 #include "HealthGPS.Core/exception.h"
 #include "HealthGPS.Core/identifier.h"
 
@@ -23,16 +25,15 @@ namespace {
 //   to be the treated ones. C is about 0.146638. Not stored: it is rebuilt every year.
 // p — probability of treatment this year, from age, sex, education, job, BMI, HlDev,
 //   and post_mi. Students use the same term as employed.
-// post_mi — 1 only if a myocardial infarction started in an earlier year. It stays 1
-//   for life. The PostMI coefficients are a placeholder (about 70% on heart medicine
-//   six months after an MI) until the registry numbers replace the two coefficients.
+// post_mi — 1 if acute MI or MI history was active in a previous year. It stays 1
+//   once history has started. The PostMI coefficients are a placeholder (about 70%
+//   on heart medicine six months after an MI) until the registry numbers replace them.
 // BMI5 — (min(BMI, 50) − 26) / 5. The coefficient multiplies this, not raw BMI.
 // AgeMI10 — (min(age, 95) − 65) / 10. Used only when post_mi is 1.
 // HlDev — health-literacy gap, per point, not per 10 points. The coefficient is about
 //   0.029, which is odds × 1.34 per +10 points.
 const auto medication_factor = core::Identifier{"MedicationAdherence"};
 const auto med_e_factor = core::Identifier{"MedE"};
-const auto myocardial_factor = core::Identifier{"myocardial"};
 
 double require_coef(const std::unordered_map<std::string, double> &coefficients, const char *name) {
     const auto it = coefficients.find(name);
@@ -206,11 +207,8 @@ bool person_has_med_e(const Person &person) {
 }
 
 bool person_is_post_mi(const Person &person, int year) {
-    const auto it = person.diseases.find(myocardial_factor);
-    if (it == person.diseases.end() || it->second.status != DiseaseStatus::active) {
-        return false;
-    }
-    return it->second.start_time < year;
+    // MAHIMA: had_mi is the medication input. It is 1 from the year after the first MI.
+    return mi_history_for_medication(person, year);
 }
 
 } // namespace hgps

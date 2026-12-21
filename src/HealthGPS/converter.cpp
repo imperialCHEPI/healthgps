@@ -79,18 +79,18 @@ RelativeRiskLookup StoreConverter::to_relative_risk_lookup(const core::RelativeR
 namespace {
 
 // MAHIMA: bmi is the factor stored on the person and the name of the original file.
-// bmi_nosbp is only a file token. The header is still BMI values, with the part that
+// bmi_jacardi is only a file token. The header is still BMI values, with the part that
 // acts through blood pressure removed. sbp is the run switch: present in Slovenia,
 // absent in FINCH.
 const auto bmi_factor = core::Identifier{"bmi"};
-const auto bmi_nosbp_token = core::Identifier{"bmi_nosbp"};
+const auto bmi_jacardi_token = core::Identifier{"bmi_jacardi"};
 const auto sbp_factor = core::Identifier{"sbp"};
 
 } // namespace
 
 bool risk_factors_include_sbp(const std::vector<MappingEntry> &factors) {
     // MAHIMA: One pass over the run's factor list. SBP present means the BMI file
-    // token can be bmi_nosbp. The list is short, so this stays linear.
+    // token can be bmi_jacardi. The list is short, so this stays linear.
     return std::ranges::any_of(
         factors, [](const MappingEntry &factor) { return factor.key() == sbp_factor; });
 }
@@ -98,10 +98,11 @@ bool risk_factors_include_sbp(const std::vector<MappingEntry> &factors) {
 std::optional<core::RelativeRiskEntity>
 open_risk_factor_relative_risk(const core::Identifier &factor, bool run_has_sbp,
                                const RelativeRiskLoad &load) {
-    // MAHIMA: One probe, then the original file. The probe is quiet so a disease
-    // that has no bmi_nosbp file, such as liver cancer, does not log a warning.
+    // MAHIMA: Probe the JACARDI BMI file first. For ischaemic heart disease, myocardial
+    // infarction, and stroke the data store throws if that file is missing. Every other
+    // disease falls through to the original BMI file.
     if (run_has_sbp && factor == bmi_factor) {
-        if (const auto direct = load(bmi_nosbp_token, true)) {
+        if (const auto direct = load(bmi_jacardi_token, true)) {
             return direct;
         }
     }
@@ -120,7 +121,7 @@ RelativeRisk create_relative_risk(const RelativeRiskInfo &info) {
     const bool run_has_sbp = risk_factors_include_sbp(info.risk_factors);
     for (const auto &factor : info.risk_factors) {
         // MAHIMA: The table is stored under factor.key(), which stays BMI even when
-        // the file token was bmi_nosbp. Disease code then multiplies the person's BMI.
+        // the file token was bmi_jacardi. Disease code then multiplies the person's BMI.
         auto open_gender = [&](core::Gender gender) {
             return open_risk_factor_relative_risk(
                 factor.key(), run_has_sbp, [&](const core::Identifier &token, bool quiet) {

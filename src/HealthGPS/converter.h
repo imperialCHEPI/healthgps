@@ -62,9 +62,9 @@ RelativeRisk create_relative_risk(const RelativeRiskInfo &info);
 
 /// MAHIMA: Opens one risk-factor table. load(token, quiet) reads
 /// {gender}_{disease}_{token}.csv. quiet is true only for the optional probe.
-/// When the run lists SBP and the factor is BMI, the first token is bmi_nosbp:
+/// When the run lists SBP and the factor is BMI, the first token is bmi_jacardi:
 /// the blood-pressure part of that table has already been removed, and the SBP
-/// table supplies it. A missing bmi_nosbp file falls back to the BMI token, which
+/// table supplies it. A missing bmi_jacardi file falls back to the BMI token, which
 /// is the table FINCH and India still use. The result is stored under BMI either way.
 using RelativeRiskLoad = std::function<std::optional<core::RelativeRiskEntity>(
     const core::Identifier &file_token, bool quiet_if_missing)>;

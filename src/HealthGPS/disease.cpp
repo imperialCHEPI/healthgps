@@ -4,6 +4,8 @@
 #include "lms_model.h"
 #include "weight_model.h"
 
+#include <algorithm>
+
 #include <fmt/color.h>
 #include <fmt/format.h>
 #include <oneapi/tbb/parallel_for_each.h>
@@ -58,23 +60,50 @@ void DiseaseModule::initialise_population(RuntimeContext &context) {
         model.second->initialise_disease_status(context);
     }
 
-    for (auto &model : models_) {
+    for (const auto &disease_id : disease_ids_in_update_order()) {
+        auto &model = models_.at(disease_id);
         SimulationPhase phase{
-            fmt::format("initialise_average_relative_risk '{}'", model.first.to_string())};
-        model.second->initialise_average_relative_risk(context);
+            fmt::format("initialise_average_relative_risk '{}'", disease_id.to_string())};
+        model->initialise_average_relative_risk(context);
     }
 
-    for (auto &model : models_) {
-        SimulationPhase phase{fmt::format("update_disease_status '{}'", model.first.to_string())};
-        model.second->update_disease_status(context);
+    for (const auto &disease_id : disease_ids_in_update_order()) {
+        auto &model = models_.at(disease_id);
+        SimulationPhase phase{fmt::format("update_disease_status '{}'", disease_id.to_string())};
+        model->update_disease_status(context);
     }
 }
 
 void DiseaseModule::update_population(RuntimeContext &context) {
-    for (auto &model : models_) {
-        SimulationPhase phase{fmt::format("update_disease_status '{}'", model.first.to_string())};
-        model.second->update_disease_status(context);
+    // MAHIMA: Same order as the start-year disease update. IHD before MI.
+    for (const auto &disease_id : disease_ids_in_update_order()) {
+        auto &model = models_.at(disease_id);
+        SimulationPhase phase{fmt::format("update_disease_status '{}'", disease_id.to_string())};
+        model->update_disease_status(context);
     }
+}
+
+std::vector<core::Identifier> DiseaseModule::disease_ids_in_update_order() const {
+    std::vector<core::Identifier> order;
+    order.reserve(models_.size());
+    for (const auto &item : models_) {
+        order.push_back(item.first);
+    }
+    const auto ihd = core::Identifier{"ischemicheartdisease"};
+    const auto myocardial = core::Identifier{"myocardial"};
+    const auto ihd_at = std::ranges::find(order, ihd);
+    const auto mi_at = std::ranges::find(order, myocardial);
+    // MAHIMA: Move IHD to sit immediately before MI when the sorted id order
+    // would update MI first. The MI draw then sees this year's IHD status.
+    if (ihd_at != order.end() && mi_at != order.end() && ihd_at > mi_at) {
+        // MAHIMA: Copy before erase. A reference into order would dangle.
+        // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
+        const auto ihd_id = *ihd_at;
+        order.erase(ihd_at);
+        const auto mi_now = std::ranges::find(order, myocardial);
+        order.insert(mi_now, ihd_id);
+    }
+    return order;
 }
 
 double DiseaseModule::get_excess_mortality(const core::Identifier &disease_code,

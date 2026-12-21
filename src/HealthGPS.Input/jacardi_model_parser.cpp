@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -77,6 +78,10 @@
 //   load_optional_medication          medication_coefs.csv                 O(1) baked numbers
 //   load_optional_medication          medication_age_sex_part.csv          O(1) age x gender
 //   load_optional_medication          medication_drift.csv                 O(1) three stored rates
+//
+// MI inside IHD. The audit CSVs are checks. The status rules are in mi_ihd_rules.
+//   note_mi_ihd_audit                 mi_ihd_rates_by_age_sex.csv          O(1) row count
+//   note_mi_ihd_audit                 mi_ihd_check_by_age_band.csv         O(1) row count
 //
 // load_jacardi_risk_model_definition is the start year.
 // load_jacardi_update_risk_model_definition is every later year.
@@ -1136,6 +1141,33 @@ std::shared_ptr<hgps::SbpTables> load_optional_sbp(const nlohmann::json &opt,
     return tables;
 }
 
+// MAHIMA: The audit CSVs are not a second disease model. The relative risks and
+// the prevalence files already live in the data pack. This read checks that the
+// Slovenia folder still has the working table and the age-band check, and records
+// them in the loaded-files list.
+void note_mi_ihd_audit(const nlohmann::json &opt, const std::filesystem::path &root_path) {
+    if (!opt.contains("MiIhd")) {
+        return;
+    }
+    const auto &node = opt["MiIhd"];
+    for (const char *slot : {"rates_by_age_sex", "check_by_age_band"}) {
+        if (!node.contains(slot)) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI MI-IHD audit requires the '{}' CSV slot", slot)};
+        }
+        const auto csv = load_datatable_from_csv(get_file_info(node[slot], root_path));
+        if (csv.num_rows() == 0) {
+            throw hgps::core::HgpsException{
+                fmt::format("JACARDI MI-IHD audit '{}' has no rows", slot)};
+        }
+        const char *role = "MI-IHD check";
+        if (std::string_view{slot} == "rates_by_age_sex") {
+            role = "MI-IHD rates";
+        }
+        note_stored_csv(role, node[slot]);
+    }
+}
+
 } // namespace
 
 // MAHIMA: JacardiModel, the start year. Education lookup, static employment, and HLS
@@ -1154,6 +1186,7 @@ load_jacardi_risk_model_definition(const nlohmann::json &opt, const Configuratio
     auto bmi = load_optional_bmi(opt, config.root_path);
     auto medication = load_optional_medication(opt, config.root_path);
     auto sbp = load_optional_sbp(opt, config.root_path);
+    note_mi_ihd_audit(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModel requires Education and/or Employment CSV slots"};
@@ -1183,6 +1216,7 @@ load_jacardi_update_risk_model_definition(const nlohmann::json &opt, const Confi
     auto bmi = load_optional_bmi(opt, config.root_path);
     auto medication = load_optional_medication(opt, config.root_path);
     auto sbp = load_optional_sbp(opt, config.root_path);
+    note_mi_ihd_audit(opt, config.root_path);
     if (!education && !employment) {
         throw hgps::core::HgpsException{
             "JacardiModelUpdate requires Education and/or Employment CSV slots"};
