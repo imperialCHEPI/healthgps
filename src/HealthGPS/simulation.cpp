@@ -365,6 +365,9 @@ Person Simulation::partial_clone_entity(const Person &source) noexcept {
     for (const auto &item : source.diseases) {
         clone.diseases.emplace(item.first, item.second.clone());
     }
+    // MAHIMA: The policy person must keep the same "had an MI" marker as the baseline person.
+    clone.had_mi = source.had_mi;
+    clone.mi_hl_policy_applied = source.mi_hl_policy_applied;
 
     return clone;
 }

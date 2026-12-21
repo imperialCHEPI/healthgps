@@ -371,8 +371,17 @@ DataManager::get_relative_risk_to_risk_factor(const DiseaseInfo &source, Gender 
     filename =
         (root_ / diseases_path / disease_folder / risk_folder / file_folder / filename).string();
     if (!std::filesystem::exists(filename)) {
-        // MAHIMA: bmi_nosbp is optional. Most diseases have only the original BMI table.
-        // A missing optional file must not print a warning for every disease in the run.
+        // MAHIMA: The three SBP diseases must not fall back to the original BMI file.
+        // That file still contains the blood-pressure effect, so the run would double
+        // count SBP. Name the missing path and stop.
+        if (core::missing_jacardi_bmi_file_stops_run(source_code_str, factor_key_str)) {
+            throw std::runtime_error(fmt::format(
+                "Missing JACARDI BMI relative risk file '{}'. {} lists SBP, so this disease "
+                "must use the BMI table with the blood-pressure part removed.",
+                filename, source_code_str));
+        }
+        // MAHIMA: bmi_jacardi is optional for every other disease. A missing file must
+        // not print a warning for liver cancer and the rest of the pack.
         if (!quiet_if_missing) {
             notify_warning(fmt::format("{} to {} relative risk file not found, disabled.",
                                        source_code_str, factor_key_str));

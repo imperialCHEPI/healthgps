@@ -76,16 +76,19 @@ Ischaemic heart disease, myocardial infarction, and stroke each have two BMI rel
 flowchart TD
   Run{Does this run list SBP?}
   Old["Read female_disease_bmi.csv"]
-  Probe{bmi_nosbp file exists for this disease?}
-  Direct["Read female_disease_bmi_nosbp.csv"]
+  Three{IHD, MI, or stroke?}
+  Direct["Read female_disease_bmi_jacardi.csv"]
+  Stop[Stop and name the missing file]
   Store[Store the table under BMI]
   Run -->|no| Old --> Store
-  Run -->|yes| Probe
-  Probe -->|yes| Direct --> Store
-  Probe -->|no| Old
+  Run -->|yes| Three
+  Three -->|no| Old --> Store
+  Three -->|yes| Direct
+  Direct -->|present| Store
+  Direct -->|missing| Stop
 ```
 
-The file token is `bmi_nosbp`. The person's factor stays BMI. A disease with no second file, such as liver cancer, falls back to the original BMI file without a warning. The SBP files themselves are new names, `female_<disease>_sbp.csv` and `male_<disease>_sbp.csv`, so they do not replace a FINCH file.
+The file token is `bmi_jacardi`. The person's factor stays BMI. Ischaemic heart disease, myocardial infarction, and stroke stop the run if that file is missing. A disease with no second file, such as liver cancer, keeps the original BMI file. The SBP files themselves are `female_<disease>_sbp.csv` and `male_<disease>_sbp.csv`.
 
 ## 4. Where it lives
 

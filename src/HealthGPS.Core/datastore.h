@@ -4,9 +4,21 @@
 #include "poco.h"
 
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace hgps::core {
+
+/// MAHIMA: Ischaemic heart disease, myocardial infarction, and stroke must load
+/// {gender}_{disease}_bmi_jacardi.csv when the run lists SBP. A missing file stops
+/// the run. Other diseases keep {gender}_{disease}_bmi.csv.
+inline bool missing_jacardi_bmi_file_stops_run(std::string_view disease,
+                                              std::string_view factor) noexcept {
+    if (factor != "bmi_jacardi") {
+        return false;
+    }
+    return disease == "ischemicheartdisease" || disease == "myocardial" || disease == "stroke";
+}
 
 /// @brief Defines the `Health-GPS` back-end data store interface for all implementations.
 ///
@@ -68,7 +80,7 @@ class Datastore {
     /// @param risk_factor_key The risk factor identifier
     /// @return The risk factor-disease effects or std::nullopt if data missing
     /// @param quiet_if_missing When true, a missing file returns std::nullopt without a
-    ///        warning. The BMI lookup uses that for the optional bmi_nosbp table.
+    ///        warning. The BMI lookup uses that for the optional bmi_jacardi table.
     virtual std::optional<RelativeRiskEntity>
     get_relative_risk_to_risk_factor(const DiseaseInfo &source, Gender gender,
                                      const Identifier &risk_factor_key,

@@ -207,8 +207,7 @@ bool person_has_med_e(const Person &person) {
 }
 
 bool person_is_post_mi(const Person &person, int year) {
-    // MAHIMA: The medication flag follows the MI status rules. Acute MI or MI history
-    // from a previous year both count. The helper lives with those rules.
+    // MAHIMA: had_mi is the medication input. It is 1 from the year after the first MI.
     return mi_history_for_medication(person, year);
 }
 

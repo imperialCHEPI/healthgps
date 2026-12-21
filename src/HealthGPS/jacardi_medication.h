@@ -83,9 +83,8 @@ void set_person_med_e(Person &person, double med_e);
 double get_person_med_e(const Person &person);
 bool person_has_med_e(const Person &person);
 
-/// MAHIMA: 1 when acute MI or MI history was already active before this year.
-/// An MI that begins this year is seen by medication only from next year, because
-/// diseases run after risk factors. History stays on after the acute year ends.
+/// MAHIMA: 1 from the year after this person's first simulated MI. The marker is
+/// not a disease. It stays 1 for life. An MI assigned this year is seen next year.
 bool person_is_post_mi(const Person &person, int year);
 
 } // namespace hgps

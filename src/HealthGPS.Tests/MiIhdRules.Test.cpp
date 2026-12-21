@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "HealthGPS.Input/csvparser.h"
+#include "HealthGPS/jacardi_health_literacy.h"
 #include "HealthGPS/mi_ihd_rules.h"
 
 #include <filesystem>
@@ -31,44 +32,28 @@ TEST(MiIhdRules, NewMyocardialStartsIschaemicHeart) {
     EXPECT_EQ(person.diseases.at(ischaemic_heart_disease_id()).start_time, 2030);
 }
 
-TEST(MiIhdRules, EndedMyocardialStartsHistoryAndDoesNotAddHeartDisease) {
-    Person person{core::Gender::male};
-    activate(person, myocardial_disease_id(), 2030);
-    activate(person, ischaemic_heart_disease_id(), 2028);
-    person.diseases.at(myocardial_disease_id()).status = DiseaseStatus::free;
-    note_myocardial_ended(person, 2031);
-    EXPECT_TRUE(disease_is_active(person, postmi_disease_id()));
-    EXPECT_EQ(person.diseases.at(postmi_disease_id()).start_time, 2031);
-    EXPECT_EQ(person.diseases.at(ischaemic_heart_disease_id()).start_time, 2028);
+TEST(MiIhdRules, PolicyBonusAddsTenOnceAndRespectsTheCap) {
+    Person person{core::Gender::female};
+    activate(person, myocardial_disease_id(), 2027);
+    set_person_hls(person, 95.0);
+    set_person_hl_dev(person, 4.0);
+    EXPECT_FALSE(apply_mi_policy_health_literacy(person, 2028, 2027, false));
+    EXPECT_TRUE(apply_mi_policy_health_literacy(person, 2028, 2027, true));
+    EXPECT_DOUBLE_EQ(get_person_hls(person), 100.0);
+    EXPECT_DOUBLE_EQ(get_person_hl_dev(person), 9.0);
+    EXPECT_FALSE(apply_mi_policy_health_literacy(person, 2029, 2027, true));
+    EXPECT_DOUBLE_EQ(get_person_hls(person), 100.0);
 }
 
-TEST(MiIhdRules, BaselineMiOutsideIhdIsClearedWithoutAddingIhd) {
-    Person outside{core::Gender::female};
-    activate(outside, myocardial_disease_id(), 0);
-    activate(outside, postmi_disease_id(), 0);
-    keep_baseline_mi_inside_ihd(outside);
-    EXPECT_FALSE(disease_is_active(outside, myocardial_disease_id()));
-    EXPECT_FALSE(disease_is_active(outside, postmi_disease_id()));
-    EXPECT_FALSE(disease_is_active(outside, ischaemic_heart_disease_id()));
-
-    Person inside{core::Gender::male};
-    activate(inside, ischaemic_heart_disease_id(), 0);
-    activate(inside, postmi_disease_id(), 0);
-    keep_baseline_mi_inside_ihd(inside);
-    EXPECT_TRUE(disease_is_active(inside, ischaemic_heart_disease_id()));
-    EXPECT_TRUE(disease_is_active(inside, postmi_disease_id()));
-}
-
-TEST(MiIhdRules, MedicationSeesPreviousAcuteMiOrHistory) {
-    Person acute{core::Gender::female};
-    activate(acute, myocardial_disease_id(), 2030);
-    EXPECT_TRUE(mi_history_for_medication(acute, 2031));
-    EXPECT_FALSE(mi_history_for_medication(acute, 2030));
-
-    Person history{core::Gender::male};
-    activate(history, postmi_disease_id(), 2031);
-    EXPECT_TRUE(mi_history_for_medication(history, 2032));
-    EXPECT_FALSE(mi_history_for_medication(history, 2031));
+TEST(MiIhdRules, FirstMiSetsTheMedicationMarkerAndARepeatLeavesIt) {
+    Person person{core::Gender::female};
+    EXPECT_FALSE(person.had_mi);
+    EXPECT_FALSE(mi_history_for_medication(person, 2030));
+    note_first_simulated_mi(person);
+    EXPECT_TRUE(person.had_mi);
+    EXPECT_TRUE(mi_history_for_medication(person, 2031));
+    note_first_simulated_mi(person);
+    EXPECT_TRUE(person.had_mi);
 }
 
 TEST(MiIhdRules, AuditFilesMatchThe2025Note) {

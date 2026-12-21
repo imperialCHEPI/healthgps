@@ -61,6 +61,10 @@ class DiseaseModule final : public UpdatableModule {
                                 const Person &entity) const noexcept;
 
   private:
+    /// MAHIMA: Ischaemic heart disease is updated before myocardial infarction when both
+    /// are in the run. The MI relative risk is for people who already have IHD this year.
+    std::vector<core::Identifier> disease_ids_in_update_order() const;
+
     std::map<core::Identifier, std::shared_ptr<DiseaseModel>> models_;
     std::string name_{"Disease"};
 };

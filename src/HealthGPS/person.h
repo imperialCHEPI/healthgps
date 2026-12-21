@@ -111,6 +111,16 @@ struct Person {
     /// @brief Diseases history and current status
     std::map<core::Identifier, Disease> diseases;
 
+    /// @brief MAHIMA: 1 after this person's first simulated myocardial infarction.
+    /// Set when that MI is assigned, which is after medication for that year, so the
+    /// medication equation sees it from the next year. It is not a disease. It stays 1
+    /// for life and is copied onto the policy clone.
+    bool had_mi{false};
+
+    /// @brief MAHIMA: The policy +10 health-literacy bonus has already been applied.
+    /// A repeat MI adds nothing. Copied onto the policy clone with had_mi.
+    bool mi_hl_policy_applied{false};
+
     /// @brief Determine if a Person is current alive
     /// @return true for alive; otherwise, false
     bool is_alive() const noexcept;

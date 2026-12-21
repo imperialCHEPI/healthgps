@@ -1,7 +1,9 @@
 #include "jacardi_model_update.h"
 
 #include "HealthGPS.Core/exception.h"
+#include "mi_ihd_rules.h"
 #include "runtime_context.h"
+#include "scenario.h"
 
 namespace hgps {
 
@@ -171,6 +173,11 @@ void JacardiModelUpdate::update_risk_factors(RuntimeContext &context) {
 
         apply_employment(person, year, rng);
         apply_hls(person, group_before, rng);
+        // MAHIMA: After HLS, before activity and BMI, so this year's equations see the +10.
+        // Policy only. The acute MI from last year is still active because diseases run later.
+        const bool policy_run = context.scenario().type() == ScenarioType::intervention;
+        const int policy_start = static_cast<int>(context.inputs().run().policy_start_year);
+        apply_mi_policy_health_literacy(person, year, policy_start, policy_run);
         apply_physical_activity(person, rng);
         apply_bmi(person, rng);
         apply_sbp_and_medication(person, year, rng);
