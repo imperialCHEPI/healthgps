@@ -13,7 +13,7 @@ namespace hgps::core {
 /// {gender}_{disease}_bmi_jacardi.csv when the run lists SBP. A missing file stops
 /// the run. Other diseases keep {gender}_{disease}_bmi.csv.
 inline bool missing_jacardi_bmi_file_stops_run(std::string_view disease,
-                                              std::string_view factor) noexcept {
+                                               std::string_view factor) noexcept {
     if (factor != "bmi_jacardi") {
         return false;
     }
