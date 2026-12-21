@@ -1,0 +1,27 @@
+#PBS -l walltime=4:00:00
+#PBS -l select=1:ncpus=8:mem=32gb
+
+# Load correct modules (be careful when changing).
+module purge
+module load tools/dev
+module load binutils/2.39-GCCcore-12.2.0
+
+# Keep the module library path. GCC 12 needs its own libstdc++, not /usr/lib64.
+module_library_path=${LD_LIBRARY_PATH}
+
+# PBS puts a newer libcurl on the path; curl 7.61.1 needs the system one.
+# Use that only for bootstrap, then restore the module path for the build.
+export VCPKG_ROOT=$HOME/vcpkg
+LD_LIBRARY_PATH=/usr/lib64 $VCPKG_ROOT/bootstrap-vcpkg.sh -disableMetrics
+export LD_LIBRARY_PATH=${module_library_path}
+
+# Health-GPS directory. Replace USERNAME with your HPC folder name.
+hgps_dir=$RDS_PROJECT/healthgps/live/USERNAME/main
+cd $hgps_dir
+
+# Shared cmake and ninja. Everyone uses this tools directory.
+export PATH=/rds/general/project/healthgps/live/BossMahima/tools/cmake-3.24.3-linux-x86_64/bin:/rds/general/project/healthgps/live/BossMahima/tools:$PATH
+
+# Compile and build healthgps
+cmake --preset='linux-release'
+cmake --build --preset='release-build-linux' --target install --config Release

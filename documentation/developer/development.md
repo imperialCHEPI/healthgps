@@ -148,6 +148,8 @@ a pull request.
 
 ## HPC Build
 
+A short Imperial HPC build pack, including the vcpkg update and the PBS curl/libcurl workaround, is in [HPC Linux build with vcpkg](../technical/guides/hpc-vcpkg-linux-build.md).
+
 Although Health-GPS is compatible with most High Performance Computing (HPC) system, this section contents are specific for using *Health-GPS software* at the *Imperial College London* [HPC system](https://www.imperial.ac.uk/admin-services/ict/self-service/research-support/rcs/), which users need to register to *get access* and support. The HPC is **Linux** based, therefore users *must* be familiar with *Unix command line* and *shell script* to properly navigate the file system, build programs, run applications, and automate repetitive tasks. See the [User Guide](../user/userguide.md#hpc-running) for a very brief introduction to Imperial HPC system.
 
 This tutorial describes building Health-GPS using [EasyBuild](https://easybuild.io/), a framework specially designed to manage (scientific) software on HPC systems, adopted by the Imperial HPC to manage the installation of users' software on different stacks depending on maturity and quality.
