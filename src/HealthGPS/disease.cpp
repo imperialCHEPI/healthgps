@@ -91,14 +91,16 @@ std::vector<core::Identifier> DiseaseModule::disease_ids_in_update_order() const
     }
     const auto ihd = core::Identifier{"ischemicheartdisease"};
     const auto myocardial = core::Identifier{"myocardial"};
-    const auto ihd_at = std::find(order.begin(), order.end(), ihd);
-    const auto mi_at = std::find(order.begin(), order.end(), myocardial);
+    const auto ihd_at = std::ranges::find(order, ihd);
+    const auto mi_at = std::ranges::find(order, myocardial);
     // MAHIMA: Move IHD to sit immediately before MI when the sorted id order
     // would update MI first. The MI draw then sees this year's IHD status.
     if (ihd_at != order.end() && mi_at != order.end() && ihd_at > mi_at) {
+        // MAHIMA: Copy before erase. A reference into order would dangle.
+        // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
         const auto ihd_id = *ihd_at;
         order.erase(ihd_at);
-        const auto mi_now = std::find(order.begin(), order.end(), myocardial);
+        const auto mi_now = std::ranges::find(order, myocardial);
         order.insert(mi_now, ihd_id);
     }
     return order;
