@@ -2,7 +2,7 @@
 
 **Author:** Mahima Ghosh
 
-| [Technical docs](../README.md) | [Developer Guide](../../developer/development.md) | [MSVC troubleshooting](../../developer/msvc-windows-build-troubleshooting.md) |
+| [Technical docs](../README.md) | [Developer Guide](../../developer/development.md) | [HPC Linux build](hpc-vcpkg-linux-build.md) | [MSVC troubleshooting](../../developer/msvc-windows-build-troubleshooting.md) |
 
 The registry pin in `vcpkg.json` moved from the 14 May 2024 commit to the 25 November 2026 commit. The Health-GPS manifest version stays `1.2.2.0`. That string is the last release tag, not the dependency pin.
 

@@ -29,6 +29,7 @@ Reach out if you need a code path, config walkthrough, or help debugging.
 | [JACARDI Slovenia run fixes](guides/jacardi-slovenia-run-fixes.md) | BoD named columns, disease skip report (EXPECTED vs WARNING) |
 | [When a run stops](guides/failure-reporting.md) | Phase and exception text instead of a silent exit; `-T` minimum of 2 |
 | [vcpkg baseline, November 2026](guides/vcpkg-baseline-2026-11.md) | Dependency pin, port versions, and the fmt / Eigen / schema edits |
+| [HPC Linux build with vcpkg](guides/hpc-vcpkg-linux-build.md) | Login-node vcpkg update, curl/libcurl mismatch, and the PBS build job |
 
 ---
 
@@ -64,6 +65,7 @@ Engineering design notes for developers. Written as ordinary markdown plans (sum
 | Run exits with no message | [When a run stops](guides/failure-reporting.md) | [Performance guide](guides/performance-optimizations.md) |
 | Windows build / MSVC | [MSVC troubleshooting](../developer/msvc-windows-build-troubleshooting.md) | [Developer Guide](../developer/development.md) |
 | Dependency pin / vcpkg | [vcpkg baseline, November 2026](guides/vcpkg-baseline-2026-11.md) | [Developer Guide](../developer/development.md) |
+| HPC Linux build / curl 48 | [HPC Linux build with vcpkg](guides/hpc-vcpkg-linux-build.md) | [vcpkg baseline](guides/vcpkg-baseline-2026-11.md) |
 
 ---
 
